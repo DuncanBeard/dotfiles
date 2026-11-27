@@ -107,6 +107,9 @@
   # ------------------------------------------------------------ Home Manager
   users.users.duncan.home = "/Users/duncan";
 
+  # xcodegen reads its SettingPresets from <dir it was run from>/../share/xcodegen.
+  environment.pathsToLink = [ "/share/xcodegen" ];
+
   home-manager = {
     useGlobalPkgs = true;    # share this nixpkgs (and allowUnfree)
     useUserPackages = true;  # install to /etc/profiles/per-user/duncan
