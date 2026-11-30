@@ -8,16 +8,31 @@
     nix-homebrew.url = "github:zhaofengli/nix-homebrew";
     home-manager.url = "github:nix-community/home-manager";
     home-manager.inputs.nixpkgs.follows = "nixpkgs";
+    # Rex, prebuilt, one input per release channel (my.rex.channel picks one;
+    # see home/rex.nix). Each lock pins one release; `nix flake update
+    # rex-snapshot --flake ~/.dotfiles/nix` moves that channel to its newest.
+    # Add rex-stable here once a stable release is published.
+    rex-preview.url = "https://pkgs.superlogical.com/rex/nix/preview.tar.gz";
+    rex-preview.inputs.nixpkgs.follows = "nixpkgs";
+    rex-snapshot.url = "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz";
+    rex-snapshot.inputs.nixpkgs.follows = "nixpkgs";
   };
 
-  outputs = inputs@{ self, nix-darwin, nixpkgs, nix-homebrew, home-manager }:
+  outputs = inputs@{ self, nix-darwin, nixpkgs, nix-homebrew, home-manager, ... }:
   let
     inherit (nixpkgs) lib;
+
+    # Channel name -> Rex flake, for home/rex.nix.
+    rexFlakes = {
+      preview = inputs.rex-preview;
+      snapshot = inputs.rex-snapshot;
+    };
 
     # Standalone Home Manager for Linux (any distro; not NixOS).
     mkHome = { name, system, username, modules ? [ ] }:
       home-manager.lib.homeManagerConfiguration {
         pkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
+        extraSpecialArgs = { inherit rexFlakes; };
         modules = [
           ./home/linux.nix
           {
@@ -58,7 +73,7 @@
       };
       # "duncan@thallium" = mkHome {
       #   name = "duncan@thallium"; system = "x86_64-linux"; username = "duncan";
-      #   modules = [ { my.workstation = true; } ];
+      #   modules = [ { my.workstation = true; my.rex.server = true; } ];
       # };
     };
   in

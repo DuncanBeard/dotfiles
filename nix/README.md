@@ -13,7 +13,8 @@ home/packages.nix  CLI packages; `my.workstation` adds dev tools (on for the Mac
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and the Steam Deck
 home/steamdeck.nix Steam Deck: Ghostty, Konsole profile, Nerd Font, GPU drivers, bash -> zsh
-home/linux.nix     non-NixOS fixes, `home-manager` CLI, weekly GC
+home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
+home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
 bootstrap.sh       new-machine setup (see below)
 ```
 
@@ -126,6 +127,7 @@ Renamed the Deck? Pass `--config deck@steamdeck`. Remove Nix entirely with
 | Update pins | `nix flake update --flake ~/.dotfiles/nix`, then commit `flake.lock` |
 | Roll back | `sudo darwin-rebuild --rollback` / `home-manager switch --rollback` |
 | Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools) |
+| Rex channel / server | `my.rex.channel = "preview"` (default `"snapshot"`), `my.rex.server = true` (systemd user service; default off), in that user's or host's `modules` in `flake.nix` |
 
 Flakes only see files git knows about, so `git add` new files before switching.
 
