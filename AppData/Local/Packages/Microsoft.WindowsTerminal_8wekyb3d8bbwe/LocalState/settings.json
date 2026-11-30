@@ -1,12 +1,11 @@
 {
     "$help": "https://aka.ms/terminal-documentation",
     "$schema": "https://aka.ms/terminal-profiles-schema",
-    "actions": [ ],
+    "actions": [],
     "copyFormatting": "none",
     "copyOnSelect": false,
     "defaultProfile": "{574e775e-4f2a-5b96-ac1e-a2962a402336}",
-    "keybindings":
-    [ ],
+    "keybindings": [],
     "newTabMenu":
     [
         {
@@ -88,6 +87,12 @@
                 "hidden": false,
                 "name": "FedoraLinux-42",
                 "source": "Microsoft.WSL"
+            },
+            {
+                "guid": "{a6c2f7e9-dc9f-5662-9674-ff4b7f80f11e}",
+                "hidden": false,
+                "name": "Ubuntu",
+                "source": "Microsoft.WSL"
             }
         ]
     },
@@ -117,5 +122,5 @@
             "yellow": "#A2734C"
         }
     ],
-    "themes": [ ]
+    "themes": []
 }
