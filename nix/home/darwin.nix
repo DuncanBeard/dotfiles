@@ -60,6 +60,11 @@
     done
   '';
 
+  # ---------------------------------------------------------------- Rex
+  # -> ~/.config/rex/init.lua (key bindings migrated from Ghostty and iTerm2).
+  # Rex reads it on Reload Config; run that after a switch.
+  xdg.configFile."rex/init.lua".source = ./rex/init.lua;
+
   # ---------------------------------------------------------------- zsh
   # ~/.zprofile (login shells). Dropped from the old one: the Python 3.10
   # framework PATH (brew's python3 already came first) and a duplicate ~/.local/bin.
