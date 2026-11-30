@@ -2,9 +2,20 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $packageAlreadyInstalled = -1978335135 # APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED
+$sourceNotFound = -1978335214 # APPINSTALLER_CLI_ERROR_SOURCE_NAME_DOES_NOT_EXIST
 
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
   throw 'winget is not installed. Install App Installer before applying this configuration.'
+}
+
+function Install-WingetPackage {
+  param([string]$Id, [string]$Source)
+  Write-Host "Ensuring $Id is installed"
+  winget install --id $Id --exact --source $Source --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity
+  $exitCode = $LASTEXITCODE
+  if ($exitCode -notin @(0, $packageAlreadyInstalled)) {
+    throw "winget failed to install $Id with exit code $exitCode."
+  }
 }
 
 $packageIds = @(
@@ -24,11 +35,39 @@ $packageIds = @(
 )
 
 foreach ($packageId in $packageIds) {
-  Write-Host "Ensuring $packageId is installed"
-  winget install --id $packageId --exact --source winget --no-upgrade --accept-package-agreements --accept-source-agreements --disable-interactivity
+  Install-WingetPackage -Id $packageId -Source winget
+}
+
+$wingetSources = @(
+{{- range .packages.windows.wingetSources }}
+  @{
+    Name = {{ .name | quote }}
+    Arg = {{ .arg | quote }}
+    Type = {{ .type | quote }}
+    Packages = @({{ range $index, $id := .packages }}{{ if $index }}, {{ end }}{{ $id | quote }}{{ end }})
+  }
+{{- end }}
+)
+
+foreach ($source in $wingetSources) {
+  winget source list --name $source.Name *> $null
   $exitCode = $LASTEXITCODE
-  if ($exitCode -notin @(0, $packageAlreadyInstalled)) {
-    throw "winget failed to install $packageId with exit code $exitCode."
+  if ($exitCode -eq $sourceNotFound) {
+    # winget source add requires admin; -Verb RunAs prompts only when not already elevated.
+    Write-Host "Adding winget source $($source.Name) (requires administrator)"
+    $process = Start-Process -FilePath winget -Verb RunAs -Wait -PassThru -ArgumentList @(
+      'source', 'add', '--name', $source.Name, '--arg', $source.Arg, '--type', $source.Type,
+      '--explicit', '--accept-source-agreements', '--disable-interactivity'
+    )
+    if ($process.ExitCode -ne 0) {
+      throw "winget failed to add source $($source.Name) with exit code $($process.ExitCode)."
+    }
+  } elseif ($exitCode -ne 0) {
+    throw "winget failed to list source $($source.Name) with exit code $exitCode."
+  }
+
+  foreach ($packageId in $source.Packages) {
+    Install-WingetPackage -Id $packageId -Source $source.Name
   }
 }
 

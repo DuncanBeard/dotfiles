@@ -34,6 +34,10 @@ before updating configuration files on every `chezmoi apply`.
   `chezmoi init` is rerun.
 - Packages under `wingetNonMicrosoft` (Tailscale) are installed only when the
   configured email does not end in `@microsoft.com` (case-insensitive).
+- Sources under `wingetSources` (rex, for the Rex Server preview) are added with
+  `--explicit` if missing, then their packages are installed from them. Adding a
+  source needs administrator rights, so the first apply on a machine shows one
+  UAC prompt; later applies find the source and do not elevate.
 - WinGet package and source agreements are accepted automatically. Installers
   may still require elevation.
 - After installing Oh My Posh, missing FiraCode and Hack Nerd Fonts are installed

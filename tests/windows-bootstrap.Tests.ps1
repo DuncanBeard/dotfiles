@@ -19,6 +19,13 @@ BeforeAll {
   $optionalPackageIds = @($windowsPackages.wingetOptional)
   $nonMicrosoftPackageIds = @($windowsPackages.wingetNonMicrosoft)
   $packageIds = @($requiredPackageIds + $optionalPackageIds + $nonMicrosoftPackageIds)
+  $sourceSpecs = @($windowsPackages.wingetSources)
+  $sourcePackageIds = @($sourceSpecs | ForEach-Object { $_.packages })
+  $installIds = @($packageIds + $sourcePackageIds)
+  $installSources = @(
+    @($packageIds | ForEach-Object { 'winget' }) +
+    @($sourceSpecs | ForEach-Object { $name = $_.name; $_.packages | ForEach-Object { $name } })
+  )
   $fontSpecs = @($windowsPackages.fonts)
 
   function Get-RenderedPackageIds {
@@ -53,13 +60,29 @@ Describe 'Windows prerequisite bootstrap' {
     $script:registerFonts = $true
     $script:installedFamilies = @($fontSpecs.family)
     $script:packageCalls = [System.Collections.Generic.List[object]]::new()
+    $script:sourceCalls = [System.Collections.Generic.List[object]]::new()
+    $script:elevatedCalls = [System.Collections.Generic.List[object]]::new()
+    $script:registeredSources = @($sourceSpecs.name)
+    $script:elevatedExitCode = 0
     $script:fontCalls = [System.Collections.Generic.List[string]]::new()
     $script:operations = [System.Collections.Generic.List[string]]::new()
 
     Mock winget {
+      if ($args[0] -eq 'source') {
+        $script:sourceCalls.Add(@($args))
+        $global:LASTEXITCODE = if ($script:registeredSources -contains $args[3]) { 0 } else { -1978335214 }
+        return
+      }
       $script:packageCalls.Add(@($args))
       $script:operations.Add("package:$($args[2])")
       $global:LASTEXITCODE = $script:packageExitCode
+    }
+    Mock Start-Process {
+      $script:elevatedCalls.Add([pscustomobject]@{ FilePath = $FilePath; Verb = $Verb; Arguments = @($ArgumentList) })
+      if ($script:elevatedExitCode -eq 0) {
+        $script:registeredSources += $ArgumentList[3]
+      }
+      [pscustomobject]@{ ExitCode = $script:elevatedExitCode }
     }
     Mock oh-my-posh {
       $fontName = $args[2]
@@ -91,19 +114,57 @@ Describe 'Windows prerequisite bootstrap' {
 
     & $bootstrap
 
-    $script:packageCalls.Count | Should -Be $packageIds.Count
-    for ($index = 0; $index -lt $packageIds.Count; $index++) {
+    $script:packageCalls.Count | Should -Be $installIds.Count
+    for ($index = 0; $index -lt $installIds.Count; $index++) {
       $call = $script:packageCalls[$index]
       $call[0] | Should -Be 'install'
       $call[1] | Should -Be '--id'
-      $call[2] | Should -Be $packageIds[$index]
+      $call[2] | Should -Be $installIds[$index]
+      $call[$call.IndexOf('--source') + 1] | Should -Be $installSources[$index]
       $call | Should -Contain '--exact'
       $call | Should -Contain '--no-upgrade'
       $call | Should -Contain '--disable-interactivity'
     }
     @($script:fontCalls) | Should -Be @($fontSpecs.name)
-    $script:operations[$packageIds.Count] | Should -Be "font:$($fontSpecs[0].name)"
+    $script:operations[$installIds.Count] | Should -Be "font:$($fontSpecs[0].name)"
     @($script:installedFamilies) | Should -Be @($fontSpecs.family)
+  }
+
+  It 'does not elevate when every extra source is already registered' {
+    & $bootstrap
+
+    @($script:sourceCalls | ForEach-Object { $_[3] }) | Should -Be @($sourceSpecs.name)
+    $script:elevatedCalls.Count | Should -Be 0
+  }
+
+  It 'adds a missing source elevated, as explicit, before installing its packages' {
+    $script:registeredSources = @()
+
+    & $bootstrap
+
+    $script:elevatedCalls.Count | Should -Be $sourceSpecs.Count
+    for ($index = 0; $index -lt $sourceSpecs.Count; $index++) {
+      $spec = $sourceSpecs[$index]
+      $call = $script:elevatedCalls[$index]
+      $call.FilePath | Should -Be 'winget'
+      $call.Verb | Should -Be 'RunAs'
+      $call.Arguments[0..1] | Should -Be @('source', 'add')
+      $call.Arguments[$call.Arguments.IndexOf('--name') + 1] | Should -Be $spec.name
+      $call.Arguments[$call.Arguments.IndexOf('--arg') + 1] | Should -Be $spec.arg
+      $call.Arguments[$call.Arguments.IndexOf('--type') + 1] | Should -Be $spec.type
+      $call.Arguments | Should -Contain '--explicit'
+    }
+    $script:packageCalls.Count | Should -Be $installIds.Count
+  }
+
+  It 'stops without installing its packages when adding a source fails' {
+    $script:registeredSources = @()
+    $script:elevatedExitCode = 5
+
+    { & $bootstrap } | Should -Throw "*source $($sourceSpecs[0].name)*exit code 5*"
+
+    $script:packageCalls.Count | Should -Be $packageIds.Count
+    $script:fontCalls.Count | Should -Be 0
   }
 
   It 'accepts already-installed packages, skips existing fonts, and rechecks on later runs' {
@@ -112,7 +173,7 @@ Describe 'Windows prerequisite bootstrap' {
     & $bootstrap
     & $bootstrap
 
-    $script:packageCalls.Count | Should -Be ($packageIds.Count * 2)
+    $script:packageCalls.Count | Should -Be ($installIds.Count * 2)
     $script:fontCalls.Count | Should -Be 0
   }
 
@@ -145,6 +206,7 @@ Describe 'Windows prerequisite bootstrap' {
     { & $bootstrap } | Should -Throw '*Install App Installer*'
 
     $script:packageCalls.Count | Should -Be 0
+    $script:sourceCalls.Count | Should -Be 0
     $script:fontCalls.Count | Should -Be 0
   }
 
