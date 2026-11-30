@@ -47,10 +47,13 @@
     # The username is the Nix stand-in for chezmoi's `email` prompt (flake
     # evaluation can't prompt), so a work login gets the work setup on any
     # box: WSL, a Linux machine, a container.
-    users = {
+    users = system: {
       duncan = [ ];
       root = [ ];
-      duncanbeard = [ { my.work = true; } ];
+      # On x86_64 this is the Ubuntu desktop, so it also gets Ghostty, Nerd
+      # Fonts and GPU drivers.
+      duncanbeard = [ { my.work = true; } ]
+        ++ lib.optional (system == "x86_64-linux") ./home/linux-desktop.nix;
     };
 
     # Generic configs: "duncan@x86_64-linux", "root@aarch64-linux", etc.
@@ -61,7 +64,7 @@
       lib.mapAttrsToList (username: modules: rec {
         name = "${username}@${system}";
         value = mkHome { inherit name system username modules; };
-      }) users
+      }) (users system)
     ) [ "x86_64-linux" "aarch64-linux" ]);
 
     # Named hosts win over the generic configs (bootstrap.sh tries these first).
