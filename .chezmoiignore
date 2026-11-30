@@ -1,4 +1,5 @@
 README.md
+bootstrap.ps1
 nix
 {{ if ne .chezmoi.os "windows" }}
 # Owned by Home Manager (nix/home) on macOS/Linux. This block exists only on

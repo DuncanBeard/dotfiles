@@ -1,6 +1,10 @@
 {{- $email := promptStringOnce . "email" "Email address" -}}
 {{- $optionalApps := promptBoolOnce . "optionalApps" "Install optional apps (Dropbox, Insta360 Link Controller, Logseq, PowerToys)" -}}
 
+# Wherever `chezmoi init --source DIR` pointed (bootstrap.ps1 uses ~/.dotfiles),
+# so later commands don't fall back to ~/.local/share/chezmoi.
+sourceDir = {{ .chezmoi.sourceDir | quote }}
+
 [data]
     email = {{ $email | quote }}
     optionalApps = {{ $optionalApps }}
