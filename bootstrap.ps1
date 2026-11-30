@@ -5,7 +5,7 @@
 #
 # Without one (clones -Branch to -Dest first):
 #   irm https://raw.githubusercontent.com/DuncanBeard/dotfiles/main/bootstrap.ps1 | iex
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/DuncanBeard/dotfiles/main/bootstrap.ps1))) -Branch nix
+#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/DuncanBeard/dotfiles/main/bootstrap.ps1))) -Branch some-branch
 #
 # Works in Windows PowerShell 5.1 (what a fresh install has) and PowerShell 7.
 # Safe to re-run: every step checks before acting.
@@ -99,7 +99,7 @@ if (-not (Test-Path (Join-Path $Dest '.chezmoi.toml.tmpl'))) {
   throw "$Dest has no .chezmoi.toml.tmpl; is it the dotfiles repo?"
 }
 if (-not (Select-String -Quiet -Pattern '^\s*sourceDir\s*=' -Path (Join-Path $Dest '.chezmoi.toml.tmpl'))) {
-  throw "this branch's .chezmoi.toml.tmpl doesn't set sourceDir, so chezmoi would forget $Dest after init. Use a branch that has it (e.g. -Branch nix)."
+  throw "this branch's .chezmoi.toml.tmpl doesn't set sourceDir, so chezmoi would forget $Dest after init. Use a branch that has it (e.g. main)."
 }
 
 # ------------------------------------------------------------ 3-4. chezmoi

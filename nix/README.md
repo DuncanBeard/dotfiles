@@ -19,12 +19,17 @@ bootstrap.sh       new-machine setup (see below)
 
 ## Branches
 
-- `main`: chezmoi only. The stable path.
-- `nix`: `main` plus this directory, and one block in `.chezmoiignore`.
-  On macOS/Linux, chezmoi stops managing `.zshrc`, `.bash_profile`,
-  `.inputrc`, `.gitconfig` and `.ssh/config`, because Home Manager owns them.
-  Everything else (oh-my-posh theme, Logseq, Claude, herdr, Windows) stays
-  with chezmoi. Keep the branch current with `git merge main`.
+One branch, `main`, for every machine. Running `bootstrap.sh` is the opt-in:
+without it, a machine is chezmoi only, exactly as before.
+
+Home Manager writes `~/.config/dotfiles/home-manager`, and `.chezmoiignore`
+checks for it: where it exists, chezmoi stops managing `.zshrc`,
+`.bash_profile`, `.inputrc`, `.gitconfig`, `.config/git` and `.ssh/config`,
+because Home Manager owns them. Everything else (oh-my-posh theme, Logseq,
+Claude, herdr, Windows) stays with chezmoi.
+
+After pulling on a Home Manager machine, run `hms` before `chezmoi apply`, so a
+missing marker can't let chezmoi write over Home Manager's files.
 
 ## Opting a machine in
 
@@ -32,7 +37,6 @@ The repo lives at `~/.dotfiles` on every machine.
 
 ```sh
 git clone https://github.com/DuncanBeard/dotfiles.git ~/.dotfiles
-git -C ~/.dotfiles switch nix      # the manual gate
 ~/.dotfiles/nix/bootstrap.sh       # --help for options
 ```
 
@@ -67,7 +71,7 @@ G=~/Library/Application\ Support/com.mitchellh.ghostty; for f in "$G"/*.pre-hm; 
 
 ### This Mac specifically
 
-Already set up: the repo is at `~/.dotfiles` on `nix`, and
+Already set up: the repo is at `~/.dotfiles`, and
 `~/.local/share/chezmoi` is a symlink to it. To opt in:
 
 ```sh
@@ -92,12 +96,11 @@ Determinate's daemon in `/usr/local/bin`, which is read-only on SteamOS.
 2. In Konsole, or `ssh deck@steamdeck` from the Mac:
    ```sh
    git clone https://github.com/DuncanBeard/dotfiles.git ~/.dotfiles
-   git -C ~/.dotfiles switch nix
    ~/.dotfiles/nix/bootstrap.sh
    ```
    With no `git` on the system, use
-   `bash <(curl -fsSL https://raw.githubusercontent.com/DuncanBeard/dotfiles/nix/nix/bootstrap.sh)`
-   instead; it clones the `nix` branch using Nix's git.
+   `bash <(curl -fsSL https://raw.githubusercontent.com/DuncanBeard/dotfiles/main/nix/bootstrap.sh)`
+   instead; it clones the repo using Nix's git.
 3. Log out of Desktop Mode and back in (or reboot) so the menu picks up Ghostty.
 
 What you get:

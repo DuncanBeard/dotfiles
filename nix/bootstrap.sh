@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # bootstrap.sh: set up a machine from the nix/ flake in github.com/DuncanBeard/dotfiles
 #
-# The `nix` branch is main (chezmoi) + this nix/ directory. Opting in is manual:
+# Running this is the opt-in: machines that never run it stay chezmoi only
+# (see ../.chezmoiignore and README.md, "Branches").
 #   git clone https://github.com/DuncanBeard/dotfiles.git ~/.dotfiles
-#   git -C ~/.dotfiles switch nix     # <- your gate
 #   ~/.dotfiles/nix/bootstrap.sh
 # An existing checkout is used exactly as-is: the script never pulls or switches.
 #
 # Without a checkout it clones $BRANCH itself:
-#   bash <(curl -fsSL https://raw.githubusercontent.com/DuncanBeard/dotfiles/nix/nix/bootstrap.sh)
+#   bash <(curl -fsSL https://raw.githubusercontent.com/DuncanBeard/dotfiles/main/nix/bootstrap.sh)
 #
 # From your Mac, run your *local* (possibly unpushed) copy on a remote box:
 #   ./nix/bootstrap.sh --remote kali-pi
@@ -28,7 +28,7 @@ set -euo pipefail
 
 REPO="${REPO:-https://github.com/DuncanBeard/dotfiles.git}"
 PUSH_URL="${PUSH_URL:-git@github.com:DuncanBeard/dotfiles.git}"
-BRANCH="${BRANCH:-nix}"     # only used when cloning fresh
+BRANCH="${BRANCH:-main}"    # only used when cloning fresh
 DEST="${DEST:-}"            # repo checkout; default: the one this script is in,
                             # else ~/.dotfiles
 FLAKE_SUBDIR=nix

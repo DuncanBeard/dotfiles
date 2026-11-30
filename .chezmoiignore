@@ -1,9 +1,11 @@
 README.md
 bootstrap.ps1
 nix
-{{ if ne .chezmoi.os "windows" }}
-# Owned by Home Manager (nix/home) on macOS/Linux. This block exists only on
-# the nix branch, so machines on main are unaffected.
+{{- /* Home Manager writes this marker (nix/home/common.nix) on machines that
+       run it. Without it, chezmoi manages everything below as before. */ -}}
+{{- $hm := and (ne .chezmoi.os "windows") (stat (joinPath .chezmoi.homeDir ".config/dotfiles/home-manager")) }}
+{{ if $hm }}
+# Owned by Home Manager (nix/home)
 .zshrc
 .bash_profile
 .inputrc
@@ -11,8 +13,8 @@ nix
 .config/git
 .ssh/config
 {{ end }}
-{{ if eq .chezmoi.os "darwin" }}
-# nix-darwin's homebrew module installs packages on this branch (nix/darwin.nix)
+{{ if and $hm (eq .chezmoi.os "darwin") }}
+# nix-darwin's homebrew module installs the packages (nix/darwin.nix)
 darwin-install-packages.sh
 {{ end }}
 tests

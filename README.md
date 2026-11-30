@@ -1,5 +1,23 @@
 `.chezmoiignore` -> Ignore based on OS info from `chezmoi data`
 
+## New Windows machine
+
+[bootstrap.ps1](./bootstrap.ps1) installs git and chezmoi (winget), clones this
+repo to `~/.dotfiles` and runs `chezmoi init --source ~/.dotfiles` and
+`chezmoi apply`. The config template records `sourceDir`, so plain `chezmoi`
+commands use `~/.dotfiles` from then on (no `~/.local/share/chezmoi`).
+
+```powershell
+irm https://raw.githubusercontent.com/DuncanBeard/dotfiles/main/bootstrap.ps1 | iex
+# another branch, or other options (-Dest, -NoApply):
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/DuncanBeard/dotfiles/main/bootstrap.ps1))) -Branch some-branch
+# from an existing checkout (used as-is):
+powershell -ExecutionPolicy Bypass -File $HOME\.dotfiles\bootstrap.ps1
+```
+
+An existing machine on `~/.local/share/chezmoi` can switch by cloning to
+`~/.dotfiles` and running the script from there; earlier answers are kept.
+
 ## Windows bootstrap
 
 The [Windows bootstrap](./run_before_windows-install-packages.ps1.tmpl) checks the

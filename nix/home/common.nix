@@ -75,6 +75,12 @@ in
     };
 
     # ------------------------------------------------------------------ ssh
+    # Marker: "Home Manager runs here". ../../.chezmoiignore checks for it and
+    # leaves the files HM owns (shells, git, ssh) alone, so machines with
+    # chezmoi only, on the same branch, still get them from chezmoi.
+    xdg.configFile."dotfiles/home-manager".text =
+      "Home Manager manages this machine; chezmoi skips the files it owns.\n";
+
     programs.ssh = {
       enable = true;
       enableDefaultConfig = false;
