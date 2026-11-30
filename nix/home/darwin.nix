@@ -37,7 +37,7 @@
       window-save-state = "always";  # macOS only
       # super = Cmd
       keybind = [
-        "super+r=clear_screen"
+        "super+l=clear_screen"
         "super+f=toggle_fullscreen"
         "super+arrow_left=previous_tab"
         "super+arrow_right=next_tab"
