@@ -60,6 +60,22 @@
     done
   '';
 
+  # ----------------------------------------------------------------- pi
+  # pi comes from nixpkgs (./packages.nix). The self-updating install's
+  # ~/.local/bin/pi symlink is ahead of the Nix profile on PATH, so move it
+  # aside. Its files stay in ~/.pi/agent/install (pi.pre-hm still runs it),
+  # and ~/.pi/agent (settings, auth, sessions, packages) is shared by both.
+  home.activation.retireManagedPi = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    f="$HOME/.local/bin/pi"
+    if [ -L "$f" ]; then
+      if [ -e "$f.pre-hm" ] || [ -L "$f.pre-hm" ]; then
+        warnEcho "$f hides Nix's pi but $f.pre-hm exists; move it aside manually"
+      else
+        run mv $VERBOSE_ARG "$f" "$f.pre-hm"
+      fi
+    fi
+  '';
+
   # ---------------------------------------------------------------- Rex
   # -> ~/.config/rex/init.lua (key bindings migrated from Ghostty and iTerm2).
   # Rex reads it on Reload Config; run that after a switch.

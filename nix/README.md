@@ -7,9 +7,9 @@ Manager). Chezmoi ignores this directory (see `../.chezmoiignore`).
 flake.nix          inputs; darwinConfigurations; homeConfigurations (mkHome)
 darwin.nix         macOS system: Homebrew brews/casks, fonts, Touch ID, HM wiring
 home/common.nix    every machine: git, tmux, tealdeer, ssh, first-switch takeover
-home/shell.nix     zsh (oh-my-zsh + oh-my-posh), bash, readline
+home/shell.nix     zsh (oh-my-zsh + oh-my-posh), bash, readline, nvm
 home/bash/prompt.sh  bash prompt, history, nvm (plain shell, no Nix escaping)
-home/packages.nix  CLI packages; `my.workstation` adds dev tools (on for the Mac)
+home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on for the Mac)
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and the Steam Deck
 home/steamdeck.nix Steam Deck: Ghostty, Konsole profile, Nerd Font, GPU drivers, bash -> zsh
@@ -59,6 +59,8 @@ ln -s ~/.dotfiles ~/.local/share/chezmoi
 | `.gitconfig`, `.tmux.conf` | renamed `*.pre-hm` (they'd shadow HM's `~/.config/...` files) |
 | `.ssh/config` | renamed `.ssh/config.local`; HM's `.ssh/config` Includes it, so all hosts keep working |
 | macOS: Ghostty's `config` and `config.ghostty` in `~/Library/Application Support/com.mitchellh.ghostty/` | renamed `*.pre-hm` (Ghostty would load them on top of HM's `~/.config/ghostty/config`) |
+| macOS: the `~/.local/bin/pi` symlink (pi's self-updating install) | renamed `pi.pre-hm`, so Nix's `pi` is found first. `~/.pi/agent` is untouched |
+| `.nvm/nvm.sh`, `.nvm/nvm-exec`, `.nvm/bash_completion` | replaced (no backup) by links to the pinned nvm. Installed Node versions and aliases are untouched |
 
 Nothing is deleted. To undo on macOS, switch back to the old flake, restore the
 `*.pre-hm` files, and move `config.local` back:
@@ -68,6 +70,7 @@ sudo darwin-rebuild switch --flake ~/.config/nix   # the pre-HM system
 for f in ~/.*.pre-hm ~/.config/git/ignore.pre-hm; do mv "$f" "${f%.pre-hm}"; done
 mv ~/.ssh/config.local ~/.ssh/config
 G=~/Library/Application\ Support/com.mitchellh.ghostty; for f in "$G"/*.pre-hm; do mv "$f" "${f%.pre-hm}"; done
+mv ~/.local/bin/pi.pre-hm ~/.local/bin/pi
 ```
 
 ### This Mac specifically
