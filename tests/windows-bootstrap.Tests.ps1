@@ -20,13 +20,23 @@ BeforeAll {
   $nonMicrosoftPackageIds = @($windowsPackages.wingetNonMicrosoft)
   $packageIds = @($requiredPackageIds + $optionalPackageIds + $nonMicrosoftPackageIds)
   $sourceSpecs = @($windowsPackages.wingetSources)
-  $sourcePackageIds = @($sourceSpecs | ForEach-Object { $_.packages })
-  $installIds = @($packageIds + $sourcePackageIds)
-  $installSources = @(
-    @($packageIds | ForEach-Object { 'winget' }) +
-    @($sourceSpecs | ForEach-Object { $name = $_.name; $_.packages | ForEach-Object { $name } })
-  )
+  $rexChannels = $windowsPackages.rex.channels
+  $rexSource = $windowsPackages.rex.source
+  $defaultRexPackageId = $rexChannels.preview
+  $installIds = @($packageIds + $defaultRexPackageId)
+  $installSources = @(@($packageIds | ForEach-Object { 'winget' }) + $rexSource)
   $fontSpecs = @($windowsPackages.fonts)
+
+  function New-Bootstrap {
+    param([hashtable]$Data)
+    $overridePath = Join-Path $TestDrive 'bootstrap-variant.json'
+    $Data | ConvertTo-Json | Set-Content -LiteralPath $overridePath
+    $output = & chezmoi --source $repositoryRoot --override-data-file $overridePath execute-template --file $templatePath
+    if ($LASTEXITCODE -ne 0) {
+      throw 'Unable to render the Windows bootstrap.'
+    }
+    [scriptblock]::Create(($output -join "`n"))
+  }
 
   function Get-RenderedPackageIds {
     param([hashtable]$Data)
@@ -49,6 +59,7 @@ BeforeAll {
 
   function winget { throw 'WinGet must be mocked during tests.' }
   function oh-my-posh { throw 'Oh My Posh must be mocked during tests.' }
+  function rex { throw 'Rex must be mocked during tests.' }
 }
 
 Describe 'Windows prerequisite bootstrap' {
@@ -66,17 +77,43 @@ Describe 'Windows prerequisite bootstrap' {
     $script:elevatedExitCode = 0
     $script:fontCalls = [System.Collections.Generic.List[string]]::new()
     $script:operations = [System.Collections.Generic.List[string]]::new()
+    $script:installedRexIds = @()
+    $script:uninstallCalls = [System.Collections.Generic.List[string]]::new()
+    $script:rexCalls = [System.Collections.Generic.List[object]]::new()
+    $script:rexExitCode = 0
+    $script:rexRunValue = $false
+    $script:runValueRemoved = $false
 
     Mock winget {
-      if ($args[0] -eq 'source') {
-        $script:sourceCalls.Add(@($args))
-        $global:LASTEXITCODE = if ($script:registeredSources -contains $args[3]) { 0 } else { -1978335214 }
-        return
+      switch ($args[0]) {
+        'source' {
+          $script:sourceCalls.Add(@($args))
+          $global:LASTEXITCODE = if ($script:registeredSources -contains $args[3]) { 0 } else { -1978335214 }
+          return
+        }
+        'list' {
+          $global:LASTEXITCODE = if ($script:installedRexIds -contains $args[2]) { 0 } else { -1978335212 }
+          return
+        }
+        'uninstall' {
+          $script:uninstallCalls.Add($args[2])
+          $script:operations.Add("uninstall:$($args[2])")
+          $global:LASTEXITCODE = 0
+          return
+        }
       }
       $script:packageCalls.Add(@($args))
       $script:operations.Add("package:$($args[2])")
       $global:LASTEXITCODE = $script:packageExitCode
     }
+    Mock rex {
+      $script:rexCalls.Add(@($args))
+      $global:LASTEXITCODE = $script:rexExitCode
+    }
+    Mock Get-ItemProperty {
+      if ($script:rexRunValue) { [pscustomobject]@{ 'Rex Server' = 'rex.exe server start' } }
+    } -ParameterFilter { $Name -eq 'Rex Server' }
+    Mock Remove-ItemProperty { $script:runValueRemoved = $true } -ParameterFilter { $Name -eq 'Rex Server' }
     Mock Start-Process {
       $script:elevatedCalls.Add([pscustomobject]@{ FilePath = $FilePath; Verb = $Verb; Arguments = @($ArgumentList) })
       if ($script:elevatedExitCode -eq 0) {
@@ -137,7 +174,7 @@ Describe 'Windows prerequisite bootstrap' {
     $script:elevatedCalls.Count | Should -Be 0
   }
 
-  It 'adds a missing source elevated, as explicit, before installing its packages' {
+  It 'adds a missing source elevated, as explicit' {
     $script:registeredSources = @()
 
     & $bootstrap
@@ -157,7 +194,7 @@ Describe 'Windows prerequisite bootstrap' {
     $script:packageCalls.Count | Should -Be $installIds.Count
   }
 
-  It 'stops without installing its packages when adding a source fails' {
+  It 'stops before installing Rex when adding a source fails' {
     $script:registeredSources = @()
     $script:elevatedExitCode = 5
 
@@ -165,6 +202,77 @@ Describe 'Windows prerequisite bootstrap' {
 
     $script:packageCalls.Count | Should -Be $packageIds.Count
     $script:fontCalls.Count | Should -Be 0
+  }
+
+  It 'installs the Rex package for rexChannel <Channel>, removing other channels first' -ForEach @(
+    @{ Channel = 'preview' }
+    @{ Channel = 'snapshot' }
+  ) {
+    $script:installedRexIds = @($rexChannels.PSObject.Properties.Value)
+    $others = @($rexChannels.PSObject.Properties | Where-Object Name -NE $Channel | ForEach-Object Value)
+
+    & (New-Bootstrap @{ email = 'user@example.com'; rexChannel = $Channel })
+
+    $lastInstall = $script:packageCalls[$script:packageCalls.Count - 1]
+    $lastInstall[2] | Should -Be $rexChannels.$Channel
+    $lastInstall[$lastInstall.IndexOf('--source') + 1] | Should -Be $rexSource
+    @($script:uninstallCalls) | Should -Be $others
+    $script:operations.IndexOf("uninstall:$($others[0])") |
+      Should -BeLessThan $script:operations.IndexOf("package:$($rexChannels.$Channel)")
+  }
+
+  It 'leaves other Rex channels alone when they are not installed' {
+    & $bootstrap
+
+    $script:uninstallCalls.Count | Should -Be 0
+  }
+
+  It 'refuses to render an unknown rexChannel' {
+    { New-Bootstrap @{ email = 'user@example.com'; rexChannel = 'stable' } } |
+      Should -Throw '*Unable to render*'
+  }
+
+  It 'with rexServer on, starts Rex at sign-in only when it does not already' -ForEach @(
+    @{ AlreadyAtSignIn = $false; ExpectInstall = $true }
+    @{ AlreadyAtSignIn = $true;  ExpectInstall = $false }
+  ) {
+    $script:rexRunValue = $AlreadyAtSignIn
+
+    & (New-Bootstrap @{ email = 'user@example.com'; rexServer = $true })
+
+    if ($ExpectInstall) {
+      $script:rexCalls.Count | Should -Be 1
+      $script:rexCalls[0] | Should -Be @('server', 'install', '--user')
+    } else {
+      $script:rexCalls.Count | Should -Be 0
+    }
+    $script:runValueRemoved | Should -BeFalse
+  }
+
+  It 'with rexServer on, stops when rex server install fails' {
+    $script:rexExitCode = 3
+
+    { & (New-Bootstrap @{ email = 'user@example.com'; rexServer = $true }) } |
+      Should -Throw '*rex server install --user*exit code 3*'
+  }
+
+  It 'with rexServer <Setting>, removes the sign-in entry if present' -ForEach @(
+    @{ Setting = 'off'; Data = @{ email = 'user@example.com'; rexServer = $false } }
+    @{ Setting = 'unset'; Data = @{ email = 'user@example.com' } }
+  ) {
+    $script:rexRunValue = $true
+
+    & (New-Bootstrap $Data)
+
+    $script:runValueRemoved | Should -BeTrue
+    $script:rexCalls.Count | Should -Be 0
+  }
+
+  It 'with rexServer off, changes nothing when Rex does not start at sign-in' {
+    & $bootstrap
+
+    $script:runValueRemoved | Should -BeFalse
+    $script:rexCalls.Count | Should -Be 0
   }
 
   It 'accepts already-installed packages, skips existing fonts, and rechecks on later runs' {

@@ -34,10 +34,20 @@ before updating configuration files on every `chezmoi apply`.
   `chezmoi init` is rerun.
 - Packages under `wingetNonMicrosoft` (Tailscale) are installed only when the
   configured email does not end in `@microsoft.com` (case-insensitive).
-- Sources under `wingetSources` (rex, for the Rex Server preview) are added with
-  `--explicit` if missing, then their packages are installed from them. Adding a
-  source needs administrator rights, so the first apply on a machine shows one
-  UAC prompt; later applies find the source and do not elevate.
+- Sources under `wingetSources` (rex) are added with `--explicit` if missing.
+  Adding a source needs administrator rights, so the first apply on a machine
+  shows one UAC prompt; later applies find the source and do not elevate.
+- Rex comes from the rex source. `chezmoi init` asks for its release channel
+  (`rexChannel`: `preview` or `snapshot`, mapped to package IDs under `rex` in
+  packages.yaml). Switching channels uninstalls the other channel's package,
+  since both provide `rex`.
+- `rexServer` (asked by `chezmoi init`, default no) runs
+  `rex server install --user`, so a Rex server starts at each sign-in. Turning
+  it off removes that sign-in entry; a running server keeps running until
+  `rex server stop`. The boot-time Windows service (`rex server install`,
+  as administrator) is left to you.
+- To change either answer later, edit `rexChannel`/`rexServer` in
+  `~/.config/chezmoi/chezmoi.toml` and run `chezmoi apply`.
 - WinGet package and source agreements are accepted automatically. Installers
   may still require elevation.
 - After installing Oh My Posh, missing FiraCode and Hack Nerd Fonts are installed

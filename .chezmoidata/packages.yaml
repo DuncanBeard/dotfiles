@@ -34,13 +34,19 @@ packages:
       - Tailscale.Tailscale
     # Extra winget sources, each registered (needs admin, so one UAC prompt)
     # only when missing. Added --explicit, so winget never searches them
-    # unless asked; their packages install after the lists above.
+    # unless asked.
     wingetSources:
       - name: rex
         arg: https://pkgs.superlogical.com/rex/winget
         type: Microsoft.Rest
-        packages:
-          - Superlogical.RexServer.Preview
+    # Rex, one package per release channel. The rexChannel prompt picks one;
+    # the others are uninstalled, since each provides the `rex` command. Add
+    # stable here (and to .chezmoi.toml.tmpl's choices) once it's published.
+    rex:
+      source: rex
+      channels:
+        preview: Superlogical.RexServer.Preview
+        snapshot: Superlogical.RexServer.Snapshot
     fonts:
       - name: FiraCode
         family: FiraCode Nerd Font

@@ -1,5 +1,12 @@
 {{- $email := promptStringOnce . "email" "Email address" -}}
 {{- $optionalApps := promptBoolOnce . "optionalApps" "Install optional apps (Dropbox, Insta360 Link Controller, Logseq, PowerToys)" -}}
+{{- $rexChannel := "" -}}
+{{- $rexServer := false -}}
+{{- if eq .chezmoi.os "windows" -}}
+{{- /* Choices mirror packages.windows.rex.channels (.chezmoidata isn't loaded yet). */ -}}
+{{- $rexChannel = promptChoiceOnce . "rexChannel" "Rex release channel" (list "preview" "snapshot") "preview" -}}
+{{- $rexServer = promptBoolOnce . "rexServer" "Start a Rex server when you sign in" false -}}
+{{- end -}}
 
 # Wherever `chezmoi init --source DIR` pointed (bootstrap.ps1 uses ~/.dotfiles),
 # so later commands don't fall back to ~/.local/share/chezmoi.
@@ -8,6 +15,10 @@ sourceDir = {{ .chezmoi.sourceDir | quote }}
 [data]
     email = {{ $email | quote }}
     optionalApps = {{ $optionalApps }}
+{{- if eq .chezmoi.os "windows" }}
+    rexChannel = {{ $rexChannel | quote }}
+    rexServer = {{ $rexServer }}
+{{- end }}
 
 [edit]
     command = "code"

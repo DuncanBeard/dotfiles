@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $packageAlreadyInstalled = -1978335135 # APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED
 $sourceNotFound = -1978335214 # APPINSTALLER_CLI_ERROR_SOURCE_NAME_DOES_NOT_EXIST
+$noInstalledPackage = -1978335212 # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
 
 if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
   throw 'winget is not installed. Install App Installer before applying this configuration.'
@@ -40,12 +41,7 @@ foreach ($packageId in $packageIds) {
 
 $wingetSources = @(
 {{- range .packages.windows.wingetSources }}
-  @{
-    Name = {{ .name | quote }}
-    Arg = {{ .arg | quote }}
-    Type = {{ .type | quote }}
-    Packages = @({{ range $index, $id := .packages }}{{ if $index }}, {{ end }}{{ $id | quote }}{{ end }})
-  }
+  @{ Name = {{ .name | quote }}; Arg = {{ .arg | quote }}; Type = {{ .type | quote }} }
 {{- end }}
 )
 
@@ -65,11 +61,41 @@ foreach ($source in $wingetSources) {
   } elseif ($exitCode -ne 0) {
     throw "winget failed to list source $($source.Name) with exit code $exitCode."
   }
+}
 
-  foreach ($packageId in $source.Packages) {
-    Install-WingetPackage -Id $packageId -Source $source.Name
+{{ $rexChannels := .packages.windows.rex.channels -}}
+{{ $rexChannel := dig "rexChannel" "preview" . -}}
+{{ if not (hasKey $rexChannels $rexChannel) -}}
+{{ fail (printf "rexChannel %q is not one of: %s. Fix it in chezmoi.toml or rerun chezmoi init." $rexChannel (keys $rexChannels | sortAlpha | join ", ")) -}}
+{{ end -}}
+# Rex, {{ $rexChannel }} channel (rexChannel). Each channel's package provides `rex`,
+# so the other channels' packages are removed first.
+$rexSource = {{ .packages.windows.rex.source | quote }}
+$rexPackageId = {{ index $rexChannels $rexChannel | quote }}
+$otherRexPackageIds = @(
+{{- range $channel, $id := $rexChannels }}
+{{- if ne $channel $rexChannel }}
+  {{ $id | quote }}
+{{- end }}
+{{- end }}
+)
+
+foreach ($packageId in $otherRexPackageIds) {
+  winget list --id $packageId --exact --source $rexSource --disable-interactivity *> $null
+  $exitCode = $LASTEXITCODE
+  if ($exitCode -eq 0) {
+    Write-Host "Uninstalling $packageId (another Rex channel)"
+    winget uninstall --id $packageId --exact --source $rexSource --disable-interactivity
+    $exitCode = $LASTEXITCODE
+    if ($exitCode -ne 0) {
+      throw "winget failed to uninstall $packageId with exit code $exitCode."
+    }
+  } elseif ($exitCode -ne $noInstalledPackage) {
+    throw "winget failed to list $packageId with exit code $exitCode."
   }
 }
+
+Install-WingetPackage -Id $rexPackageId -Source $rexSource
 
 # Installers update the registry PATH, not this running process.
 $env:Path = [Environment]::ExpandEnvironmentVariables((@(
@@ -114,4 +140,26 @@ foreach ($font in $fonts) {
     throw "Font installation completed, but $($font.Family) is not available."
   }
 }
+
+# Rex server at sign-in (rexServer). `rex server install --user` adds this Run
+# value, which runs `rex server start` at each sign-in; removing it is all its
+# uninstall does for --user. The boot-time Windows service needs admin and your
+# password, so set that up by hand (`rex server install`) if you want it.
+$runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$rexStartsAtSignIn = $null -ne (Get-ItemProperty -Path $runKey -Name 'Rex Server' -ErrorAction SilentlyContinue)
+{{- if dig "rexServer" false . }}
+if (-not $rexStartsAtSignIn) {
+  Write-Host 'Starting a Rex server at each sign-in'
+  rex server install --user
+  $exitCode = $LASTEXITCODE
+  if ($exitCode -ne 0) {
+    throw "rex server install --user failed with exit code $exitCode."
+  }
+}
+{{- else }}
+if ($rexStartsAtSignIn) {
+  Write-Host 'No longer starting a Rex server at sign-in (a running server keeps running)'
+  Remove-ItemProperty -Path $runKey -Name 'Rex Server'
+}
+{{- end }}
 {{ end -}}
