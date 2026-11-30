@@ -49,6 +49,15 @@ Validate the bootstrap and profile templates without installing anything using P
 Invoke-Pester -Path .\tests -Output Detailed
 ```
 
+## Git config
+
+[git.toml](./.chezmoidata/git.toml) holds the git settings, both email addresses
+and the global ignores. chezmoi renders it into `.gitconfig` and
+`.config/git/ignore` on Windows; Home Manager reads it on macOS/Linux
+(`nix/home/common.nix`). Work machines get the work address: on Windows, an
+`email` answer ending in `@microsoft.com`; under Nix, `my.work`, set per username
+in `nix/flake.nix`.
+
 ## PowerShell profile
 
 The [managed profile](./dot_powershell/profile.ps1.tmpl) saves history under

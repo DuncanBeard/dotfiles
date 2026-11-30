@@ -1,5 +1,9 @@
 # Shared by every machine (macOS and Linux).
 { config, lib, pkgs, ... }:
+let
+  # Shared with chezmoi (Windows), so there's one copy of the git settings.
+  git = (builtins.fromTOML (builtins.readFile ../../.chezmoidata/git.toml)).git;
+in
 {
   imports = [
     ./packages.nix
@@ -16,19 +20,20 @@
     '';
   };
 
-  # Same switch as chezmoi's `email` data: a @microsoft.com address means a
-  # work machine. Set per username in ../flake.nix (see `users`).
-  options.my.email = lib.mkOption {
-    type = lib.types.str;
-    default = "duncan@duncanbeard.com";
-    description = "Git identity, and what decides my.work.";
-  };
-
+  # Work machine: the git work email, plus anything in ./work.nix. Set per
+  # username in ../flake.nix (see `users`); chezmoi's equivalent is an
+  # @microsoft.com answer to its `email` prompt.
   options.my.work = lib.mkOption {
     type = lib.types.bool;
-    default = lib.hasSuffix "@microsoft.com" (lib.toLower config.my.email);
-    defaultText = lib.literalExpression ''lib.hasSuffix "@microsoft.com" config.my.email'';
+    default = false;
     description = "Work machine. Gate work-only settings on this with lib.mkIf.";
+  };
+
+  options.my.email = lib.mkOption {
+    type = lib.types.str;
+    default = if config.my.work then git.email.work else git.email.personal;
+    defaultText = lib.literalMD "`git.email.work` or `git.email.personal` from .chezmoidata/git.toml";
+    description = "Git identity.";
   };
 
   config = {
@@ -38,24 +43,15 @@
     home.sessionVariables.EDITOR = "vim";
 
     # ------------------------------------------------------------------ git
+    # From .chezmoidata/git.toml (Windows' .gitconfig uses it too).
     programs.git = {
       enable = true;
-      settings = {
-        user.name = "Duncan Beard";
+      settings = git.settings // {
+        user.name = git.name;
         user.email = config.my.email;
-        core = {
-          autocrlf = "input";
-          longpaths = true;
-          fileMode = false;
-        };
-        push.autoSetupRemote = true;
       };
       # -> ~/.config/git/ignore
-      ignores = [
-        "**/.vscode/**"
-        "**/.claude/settings.local.json"
-        ".DS_Store"
-      ];
+      inherit (git) ignores;
     };
 
     # ----------------------------------------------------------------- tmux

@@ -1,18 +1,16 @@
+{{- /* Shared with Home Manager: .chezmoidata/git.toml */ -}}
+{{- $settings := deepCopy .git.settings -}}
+{{- if eq .chezmoi.os "windows" -}}
+{{-   $settings = mergeOverwrite $settings (deepCopy .git.windows) -}}
+{{- end -}}
 [user]
-	name = Duncan Beard
-	email = {{ .email | quote }}
+	name = {{ .git.name | quote }}
+	email = {{ if hasSuffix "@microsoft.com" (lower .email) }}{{ .git.email.work | quote }}{{ else }}{{ .git.email.personal | quote }}{{ end }}
+{{- range $section := keys $settings | sortAlpha }}
 
-[core]
-{{ if (eq .chezmoi.os "windows") }}
-	autocrlf = true
-{{ else }}
-	autocrlf = input
-{{ end }}
-	longpaths = true
-	fileMode = false
-{{ if (eq .chezmoi.os "windows") }}
-	sshCommand = C:/Windows/System32/OpenSSH/ssh.exe
-{{ end }}
-
-[push]
-	autoSetupRemote = true
+[{{ $section }}]
+{{- $kv := index $settings $section }}
+{{- range $key := keys $kv | sortAlpha }}
+	{{ $key }} = {{ index $kv $key }}
+{{- end }}
+{{- end }}

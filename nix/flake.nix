@@ -30,12 +30,12 @@
 
     # Linux usernames that get a generic config, and what each one implies.
     # The username is the Nix stand-in for chezmoi's `email` prompt (flake
-    # evaluation can't prompt), so a work login picks the work identity on any
+    # evaluation can't prompt), so a work login gets the work setup on any
     # box: WSL, a Linux machine, a container.
     users = {
       duncan = [ ];
       root = [ ];
-      duncanbeard = [ { my.email = "duncanbeard@microsoft.com"; } ];
+      duncanbeard = [ { my.work = true; } ];
     };
 
     # Generic configs: "duncan@x86_64-linux", "root@aarch64-linux", etc.

@@ -1,0 +1,34 @@
+# Git settings shared by chezmoi (Windows: dot_gitconfig.tmpl,
+# dot_config/git/ignore.tmpl) and Home Manager (macOS/Linux:
+# nix/home/common.nix). chezmoi loads this as template data (.git); Nix reads
+# it with builtins.fromTOML. Values are written as-is into the git config.
+
+[git]
+name = "Duncan Beard"
+
+# -> ~/.config/git/ignore
+ignores = [
+  "**/.vscode/**",
+  "**/.claude/settings.local.json",
+  ".DS_Store",
+]
+
+# Work machines get `work`, the rest `personal`. The switch is each tool's own:
+# chezmoi's `email` prompt ending in @microsoft.com (Windows), or my.work, set
+# per username in nix/flake.nix (macOS/Linux).
+[git.email]
+personal = "duncan@duncanbeard.com"
+work = "duncanbeard@microsoft.com"
+
+[git.settings.core]
+autocrlf = "input"
+longpaths = true
+fileMode = false
+
+[git.settings.push]
+autoSetupRemote = true
+
+# Merged over git.settings on Windows.
+[git.windows.core]
+autocrlf = true
+sshCommand = "C:/Windows/System32/OpenSSH/ssh.exe"

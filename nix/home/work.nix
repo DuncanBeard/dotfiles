@@ -1,5 +1,5 @@
-# Work-only settings (machines where my.email is @microsoft.com; see
-# ./common.nix). Imported everywhere; everything here sits behind
+# Work-only settings (my.work, set per username in ../flake.nix). Imported
+# everywhere; everything here sits behind
 # `lib.mkIf config.my.work`, so personal machines are unaffected.
 #
 # Empty for now: work machines get exactly the personal setup apart from the
