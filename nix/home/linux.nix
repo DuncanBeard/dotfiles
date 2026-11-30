@@ -20,6 +20,18 @@
     # Puts the pinned `home-manager` command on PATH.
     programs.home-manager.enable = true;
 
+    # GitHub CLI, plus git's credential helper for github.com (HTTPS pushes
+    # after `gh auth login`). The token stays in ~/.config/gh/hosts.yml, which
+    # gh owns; config.yml is managed here, so `gh config set` won't stick.
+    # macOS keeps Homebrew's gh (Hermes runs it; see ../darwin.nix).
+    programs.gh = {
+      enable = true;
+      settings = {
+        git_protocol = "https";
+        aliases.co = "pr checkout";  # gh's default alias
+      };
+    };
+
     home.shellAliases.hms =
       "home-manager switch --flake ${config.my.repoPath}/nix#${config.my.hmConfigName}";
 
