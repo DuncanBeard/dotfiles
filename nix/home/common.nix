@@ -4,6 +4,7 @@
   imports = [
     ./packages.nix
     ./shell.nix
+    ./work.nix
   ];
 
   options.my.repoPath = lib.mkOption {
@@ -13,6 +14,21 @@
       Where the dotfiles repo is checked out (the flake is in nix/). Machines that
       also use chezmoi symlink ~/.local/share/chezmoi to it.
     '';
+  };
+
+  # Same switch as chezmoi's `email` data: a @microsoft.com address means a
+  # work machine. Set per username in ../flake.nix (see `users`).
+  options.my.email = lib.mkOption {
+    type = lib.types.str;
+    default = "duncan@duncanbeard.com";
+    description = "Git identity, and what decides my.work.";
+  };
+
+  options.my.work = lib.mkOption {
+    type = lib.types.bool;
+    default = lib.hasSuffix "@microsoft.com" (lib.toLower config.my.email);
+    defaultText = lib.literalExpression ''lib.hasSuffix "@microsoft.com" config.my.email'';
+    description = "Work machine. Gate work-only settings on this with lib.mkIf.";
   };
 
   config = {
@@ -26,7 +42,7 @@
       enable = true;
       settings = {
         user.name = "Duncan Beard";
-        user.email = "duncan@duncanbeard.com";
+        user.email = config.my.email;
         core = {
           autocrlf = "input";
           longpaths = true;

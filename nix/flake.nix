@@ -28,15 +28,25 @@
         ] ++ modules;
       };
 
+    # Linux usernames that get a generic config, and what each one implies.
+    # The username is the Nix stand-in for chezmoi's `email` prompt (flake
+    # evaluation can't prompt), so a work login picks the work identity on any
+    # box: WSL, a Linux machine, a container.
+    users = {
+      duncan = [ ];
+      root = [ ];
+      duncanbeard = [ { my.email = "duncanbeard@microsoft.com"; } ];
+    };
+
     # Generic configs: "duncan@x86_64-linux", "root@aarch64-linux", etc.
     # bootstrap.sh falls back to these when there's no "user@hostname" entry.
     # They're lean (no workstation packages), which suits servers and Pis.
     # root covers containers/LXC, where Nix runs without a daemon as root.
     generic = lib.listToAttrs (lib.concatMap (system:
-      map (username: rec {
+      lib.mapAttrsToList (username: modules: rec {
         name = "${username}@${system}";
-        value = mkHome { inherit name system username; };
-      }) [ "duncan" "root" ]
+        value = mkHome { inherit name system username modules; };
+      }) users
     ) [ "x86_64-linux" "aarch64-linux" ]);
 
     # Named hosts win over the generic configs (bootstrap.sh tries these first).
