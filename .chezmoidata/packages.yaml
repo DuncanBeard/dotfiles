@@ -43,9 +43,16 @@ packages:
       - Tailscale.Tailscale
     # Installed only when the email is an @microsoft.com address (work
     # machines). The .NET 10 SDK covers repos pinned to a 10.0.x SDK with
-    # rollForward latestFeature.
+    # rollForward latestFeature. Node.js LTS provides the npm for npmMicrosoft.
     wingetMicrosoft:
       - Microsoft.DotNet.SDK.10
+      - OpenJS.NodeJS.LTS
+    # Global npm packages for @microsoft.com machines, installed with Node.js
+    # LTS's npm (not pi's own Node) when their command is missing. Never
+    # upgraded; use `npm update -g` separately.
+    npmMicrosoft:
+      - name: typescript
+        command: tsc
     # Extra winget sources, each registered (needs admin, so one UAC prompt)
     # only when missing. Added --explicit, so winget never searches them
     # unless asked.

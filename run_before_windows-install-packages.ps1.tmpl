@@ -112,6 +112,38 @@ $env:Path = [Environment]::ExpandEnvironmentVariables((@(
 if (-not (Get-Command oh-my-posh -ErrorAction SilentlyContinue)) {
   throw 'oh-my-posh is not available after package installation. Check its installation and PATH.'
 }
+{{- if hasSuffix "@microsoft.com" (lower .email) }}
+
+# Global npm packages (npmMicrosoft). Node.js LTS goes first on PATH so its npm
+# is used, not pi's own Node (pi-node), which this process may find first.
+$nodeDirectory = Join-Path $env:ProgramFiles 'nodejs'
+if (-not (Test-Path -LiteralPath (Join-Path $nodeDirectory 'npm.cmd'))) {
+  throw "npm is not in $nodeDirectory after installing OpenJS.NodeJS.LTS. Check its installation."
+}
+$env:Path = "$nodeDirectory;$env:Path"
+
+$npmPackages = @(
+{{- range .packages.windows.npmMicrosoft }}
+  @{ Name = {{ .name | quote }}; Command = {{ .command | quote }} }
+{{- end }}
+)
+
+foreach ($package in $npmPackages) {
+  if (Get-Command $package.Command -ErrorAction SilentlyContinue) {
+    continue
+  }
+
+  Write-Host "Installing $($package.Name) with npm"
+  npm install --global $package.Name
+  $exitCode = $LASTEXITCODE
+  if ($exitCode -ne 0) {
+    throw "npm failed to install $($package.Name) with exit code $exitCode."
+  }
+  if (-not (Get-Command $package.Command -ErrorAction SilentlyContinue)) {
+    throw "npm installed $($package.Name), but $($package.Command) is not on PATH."
+  }
+}
+{{- end }}
 
 Add-Type -AssemblyName System.Drawing
 

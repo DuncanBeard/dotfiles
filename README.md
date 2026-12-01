@@ -45,6 +45,12 @@ before updating configuration files on every `chezmoi apply`.
   before `chezmoi apply`.
 - Packages under `wingetNonMicrosoft` (Tailscale) are installed only when the
   configured email does not end in `@microsoft.com` (case-insensitive).
+- Packages under `wingetMicrosoft` (.NET 10 SDK, Node.js LTS) are installed
+  only when it does. On those machines, npm packages under `npmMicrosoft`
+  (TypeScript, for `tsc`) are then installed globally with Node.js LTS's npm
+  (`C:\Program Files\nodejs`, put first on PATH so pi's own Node isn't used),
+  only when their command is missing. They are not upgraded; use
+  `npm update -g` separately.
 - Sources under `wingetSources` (rex) are added with `--explicit` if missing.
   Adding a source needs administrator rights, so the first apply on a machine
   shows one UAC prompt; later applies find the source and do not elevate.

@@ -27,6 +27,8 @@ BeforeAll {
   $installIds = @($packageIds + $defaultRexPackageId)
   $installSources = @(@($packageIds | ForEach-Object { 'winget' }) + $rexSource)
   $fontSpecs = @($windowsPackages.fonts)
+  $npmSpecs = @($windowsPackages.npmMicrosoft)
+  $nodeDirectory = Join-Path $env:ProgramFiles 'nodejs'
 
   function New-Bootstrap {
     param([hashtable]$Data)
@@ -61,6 +63,7 @@ BeforeAll {
   function winget { throw 'WinGet must be mocked during tests.' }
   function oh-my-posh { throw 'Oh My Posh must be mocked during tests.' }
   function rex { throw 'Rex must be mocked during tests.' }
+  function npm { throw 'npm must be mocked during tests.' }
 }
 
 Describe 'Windows prerequisite bootstrap' {
@@ -84,7 +87,28 @@ Describe 'Windows prerequisite bootstrap' {
     $script:rexExitCode = 0
     $script:rexRunValue = $false
     $script:runValueRemoved = $false
+    $script:nodeInstalled = $true
+    $script:npmCommands = @()
+    $script:npmCalls = [System.Collections.Generic.List[object]]::new()
+    $script:npmFirstPathEntries = [System.Collections.Generic.List[string]]::new()
+    $script:npmExitCode = 0
+    $script:npmProvidesCommand = $true
 
+    Mock npm {
+      $script:npmCalls.Add(@($args))
+      $script:npmFirstPathEntries.Add(($env:Path -split ';')[0])
+      $script:operations.Add("npm:$($args[2])")
+      $global:LASTEXITCODE = $script:npmExitCode
+      if ($script:npmExitCode -eq 0 -and $script:npmProvidesCommand) {
+        $script:npmCommands += ($npmSpecs | Where-Object name -EQ $args[2]).command
+      }
+    }
+    Mock Test-Path { $script:nodeInstalled } -ParameterFilter {
+      $LiteralPath -eq (Join-Path $nodeDirectory 'npm.cmd')
+    }
+    Mock Get-Command {
+      if ($script:npmCommands -contains $Name) { [pscustomobject]@{ Name = $Name } }
+    } -ParameterFilter { $npmSpecs.command -contains $Name }
     Mock winget {
       switch ($args[0]) {
         'source' {
@@ -274,6 +298,53 @@ Describe 'Windows prerequisite bootstrap' {
 
     $script:runValueRemoved | Should -BeFalse
     $script:rexCalls.Count | Should -Be 0
+  }
+
+  It 'on Microsoft machines, installs missing npm packages with Node.js LTS npm, after winget packages and before fonts' {
+    $script:installedFamilies = @()
+
+    & (New-Bootstrap @{ email = 'user@microsoft.com' })
+
+    $script:npmCalls.Count | Should -Be $npmSpecs.Count
+    for ($index = 0; $index -lt $npmSpecs.Count; $index++) {
+      $script:npmCalls[$index] | Should -Be @('install', '--global', $npmSpecs[$index].name)
+      $script:npmFirstPathEntries[$index] | Should -Be $nodeDirectory
+    }
+    $packageCount = @($script:operations | Where-Object { $_ -like 'package:*' }).Count
+    $script:operations[$packageCount] | Should -Be "npm:$($npmSpecs[0].name)"
+    $script:operations[$packageCount + $npmSpecs.Count] | Should -Be "font:$($fontSpecs[0].name)"
+  }
+
+  It 'on Microsoft machines, skips npm packages whose command is already available' {
+    $script:npmCommands = @($npmSpecs.command)
+
+    & (New-Bootstrap @{ email = 'user@microsoft.com' })
+
+    $script:npmCalls.Count | Should -Be 0
+  }
+
+  It 'leaves npm alone on non-Microsoft machines' {
+    $script:nodeInstalled = $false
+
+    & $bootstrap
+
+    $script:npmCalls.Count | Should -Be 0
+  }
+
+  It 'on Microsoft machines, stops when <Reason>' -ForEach @(
+    @{ Reason = 'Node.js LTS npm is missing'; NodeInstalled = $false; ExitCode = 0; Provides = $true; ExpectedError = '*npm is not in*nodejs*'; ExpectedCalls = 0 }
+    @{ Reason = 'npm install fails'; NodeInstalled = $true; ExitCode = 1; Provides = $true; ExpectedError = '*npm failed to install*exit code 1*'; ExpectedCalls = 1 }
+    @{ Reason = 'the command is still missing after install'; NodeInstalled = $true; ExitCode = 0; Provides = $false; ExpectedError = '*is not on PATH*'; ExpectedCalls = 1 }
+  ) {
+    $script:installedFamilies = @()
+    $script:nodeInstalled = $NodeInstalled
+    $script:npmExitCode = $ExitCode
+    $script:npmProvidesCommand = $Provides
+
+    { & (New-Bootstrap @{ email = 'user@microsoft.com' }) } | Should -Throw $ExpectedError
+
+    $script:npmCalls.Count | Should -Be $ExpectedCalls
+    $script:fontCalls.Count | Should -Be 0
   }
 
   It 'accepts already-installed packages, skips existing fonts, and rechecks on later runs' {
