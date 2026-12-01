@@ -41,6 +41,11 @@ packages:
     # Installed only when the email is not an @microsoft.com address.
     wingetNonMicrosoft:
       - Tailscale.Tailscale
+    # Installed only when the email is an @microsoft.com address (work
+    # machines). The .NET 10 SDK covers repos pinned to a 10.0.x SDK with
+    # rollForward latestFeature.
+    wingetMicrosoft:
+      - Microsoft.DotNet.SDK.10
     # Extra winget sources, each registered (needs admin, so one UAC prompt)
     # only when missing. Added --explicit, so winget never searches them
     # unless asked.

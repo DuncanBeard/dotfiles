@@ -18,6 +18,7 @@ BeforeAll {
   $requiredPackageIds = @($windowsPackages.winget)
   $optionalPackageIds = @($windowsPackages.wingetOptional)
   $nonMicrosoftPackageIds = @($windowsPackages.wingetNonMicrosoft)
+  $microsoftPackageIds = @($windowsPackages.wingetMicrosoft)
   $packageIds = @($requiredPackageIds + $optionalPackageIds + $nonMicrosoftPackageIds)
   $sourceSpecs = @($windowsPackages.wingetSources)
   $rexChannels = $windowsPackages.rex.channels
@@ -332,7 +333,7 @@ Describe 'Windows prerequisite bootstrap' {
 }
 
 Describe 'Windows package gates' {
-  It 'installs optional apps: <OptionalApps>, non-Microsoft apps for <Email>' -ForEach @(
+  It 'installs optional apps: <OptionalApps>, non-Microsoft apps for <Email>, Microsoft-only apps otherwise' -ForEach @(
     @{ OptionalApps = $true;  Email = 'user@example.com';   ExpectOptional = $true;  ExpectNonMicrosoft = $true }
     @{ OptionalApps = $false; Email = 'user@example.com';   ExpectOptional = $false; ExpectNonMicrosoft = $true }
     @{ OptionalApps = $true;  Email = 'user@microsoft.com'; ExpectOptional = $true;  ExpectNonMicrosoft = $false }
@@ -343,7 +344,7 @@ Describe 'Windows package gates' {
 
     $expected = @($requiredPackageIds)
     if ($ExpectOptional) { $expected += $optionalPackageIds }
-    if ($ExpectNonMicrosoft) { $expected += $nonMicrosoftPackageIds }
+    if ($ExpectNonMicrosoft) { $expected += $nonMicrosoftPackageIds } else { $expected += $microsoftPackageIds }
     $rendered | Should -Be $expected
   }
 

@@ -33,6 +33,11 @@ $packageIds = @(
   {{ . | quote }}
 {{- end }}
 {{- end }}
+{{- if hasSuffix "@microsoft.com" (lower .email) }}
+{{- range .packages.windows.wingetMicrosoft }}
+  {{ . | quote }}
+{{- end }}
+{{- end }}
 )
 
 foreach ($packageId in $packageIds) {
