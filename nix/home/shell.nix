@@ -4,21 +4,40 @@
 let
   # Shared with chezmoi (Windows), so there's one copy of the prompt theme.
   ompConfig = ../../dot_config/ohmyposh/omp.yml;
+
+  # nvm is a shell script, not a nixpkgs package, so pin a release here.
+  # Bump: change rev, then `nix flake prefetch github:nvm-sh/nvm/<rev>` for the hash.
+  nvm = pkgs.fetchFromGitHub {
+    owner = "nvm-sh";
+    repo = "nvm";
+    rev = "v0.41.0";
+    hash = "sha256-0yZneYYb5VXTr2Cm9zFK2H2/zjYs9t0CdLeltDY26gI=";
+  };
 in
 {
+  # ------------------------------------------------------------------ nvm
+  # Node comes from the system (Homebrew/Hermes on the Mac) or from nvm, not
+  # Nix. nvm's scripts are linked into ~/.nvm, the usual NVM_DIR, so the Node
+  # versions and aliases it writes there stay mutable. `force` replaces a
+  # self-installed nvm's copies (on the Mac: dead links to a removed Homebrew nvm).
+  home.file = lib.genAttrs [ ".nvm/nvm.sh" ".nvm/nvm-exec" ".nvm/bash_completion" ]
+    (path: { source = "${nvm}/${baseNameOf path}"; force = true; });
+
   # ------------------------------------------------------------------ zsh
   programs.zsh = {
     enable = true;
 
     oh-my-zsh = {
       enable = true;
-      plugins = [ "git" "docker" "docker-compose" ];
+      plugins = [ "git" "docker" "docker-compose" "nvm" ];
       # Runs just before oh-my-zsh is sourced.
       extraConfig = ''
         ZSH_THEME=""  # oh-my-posh draws the prompt
         COMPLETION_WAITING_DOTS="true"
         # oh-my-zsh is pinned by flake.lock now; update with `nix flake update`.
         zstyle ':omz:update' mode disabled
+        # Load nvm on first use of nvm/node/npm/npx/... instead of at startup
+        zstyle ':omz:plugins:nvm' lazy yes
         # Docker CLI completions (must be on fpath before oh-my-zsh's compinit)
         [[ -d "$HOME/.docker/completions" ]] && fpath=("$HOME/.docker/completions" $fpath)
       '';

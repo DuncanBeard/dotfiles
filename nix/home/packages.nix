@@ -14,6 +14,10 @@ let
     ncdu
     nmap
     oh-my-posh
+    # Bundles its own Node. Node itself is left to the system or nvm
+    # (./shell.nix); `pi install npm:...` uses whichever npm is on PATH.
+    # macOS: replaces the self-updating ~/.local/bin/pi (./darwin.nix).
+    pi-coding-agent
     qrencode
     ranger
     socat

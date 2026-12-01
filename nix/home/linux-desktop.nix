@@ -1,0 +1,28 @@
+# Linux machines with a screen: Ghostty, Nerd Fonts, and graphics drivers for
+# Nix-built GUI apps. Added in ../flake.nix (work logins on x86_64, i.e. the
+# Ubuntu desktop) and by ./steamdeck.nix.
+{ config, nixgl, pkgs, ... }:
+{
+  # Ghostty from nixpkgs. The app menu picks it up after logging out and in.
+  imports = [ ./ghostty.nix ];
+
+  # Graphics drivers, with no root setup. nixGL wraps Ghostty (its binary,
+  # .desktop and D-Bus files) so it loads Mesa from the Nix store, pinned by
+  # flake.lock. Nothing goes in /etc or /run, so `hms` alone sets it up and
+  # updates it.
+  # Mesa covers Intel and AMD GPUs. NVIDIA's proprietary driver would need
+  # nixGL's "nvidia" wrapper, which only builds with --impure.
+  targets.genericLinux.nixGL.packages = nixgl.packages;
+  programs.ghostty.package = config.lib.nixGL.wrap pkgs.ghostty;
+
+  # Fonts from home.packages, registered with fontconfig. The distro's
+  # fontconfig reads them too (via ~/.config/fontconfig/conf.d), so the
+  # distro's own terminals can use them.
+  fonts.fontconfig.enable = true;
+  home.packages = [
+    pkgs.nerd-fonts.hack          # Ghostty's font (./ghostty.nix)
+    # Just the icons. Terminals set to a non-Nerd font (GNOME Terminal,
+    # Ptyxis) fall back to it for the prompt's icons instead of drawing boxes.
+    pkgs.nerd-fonts.symbols-only
+  ];
+}

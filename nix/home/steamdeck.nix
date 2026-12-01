@@ -9,17 +9,7 @@ let
   terminal = "${config.home.profileDirectory}/bin/ghostty --gtk-single-instance=false --working-directory=inherit";
 in
 {
-  imports = [ ./ghostty.nix ];
-
-  # Konsole and Ghostty draw the prompt on the Deck itself, so it needs the
-  # Nerd Font locally.
-  fonts.fontconfig.enable = true;
-  home.packages = [ pkgs.nerd-fonts.hack ];
-
-  # Graphics drivers for Nix-built GUI apps (Ghostty). Needs a one-time root
-  # setup: bootstrap.sh runs it, and if a later `hms` updates the drivers, it
-  # prints the command to run again.
-  targets.genericLinux.gpu.enable = true;
+  imports = [ ./linux-desktop.nix ];  # Ghostty, Nerd Fonts
 
   # ------------------------------------------------------------- Ghostty
   # From nixpkgs. Shows up in the Desktop Mode menu after logging out and in.

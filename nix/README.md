@@ -7,12 +7,13 @@ Manager). Chezmoi ignores this directory (see `../.chezmoiignore`).
 flake.nix          inputs; darwinConfigurations; homeConfigurations (mkHome)
 darwin.nix         macOS system: Homebrew brews/casks, fonts, Touch ID, HM wiring
 home/common.nix    every machine: git, tmux, tealdeer, ssh, first-switch takeover
-home/shell.nix     zsh (oh-my-zsh + oh-my-posh), bash, readline
+home/shell.nix     zsh (oh-my-zsh + oh-my-posh), bash, readline, nvm
 home/bash/prompt.sh  bash prompt, history, nvm (plain shell, no Nix escaping)
-home/packages.nix  CLI packages; `my.workstation` adds dev tools (on for the Mac)
+home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on for the Mac)
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, mac aliases
-home/ghostty.nix   Ghostty settings shared by macOS and the Steam Deck
-home/steamdeck.nix Steam Deck: Ghostty, Konsole profile, Nerd Font, GPU drivers, bash -> zsh
+home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
+home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; work logins on x86_64)
+home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
 bootstrap.sh       new-machine setup (see below)
@@ -59,6 +60,8 @@ ln -s ~/.dotfiles ~/.local/share/chezmoi
 | `.gitconfig`, `.tmux.conf` | renamed `*.pre-hm` (they'd shadow HM's `~/.config/...` files) |
 | `.ssh/config` | renamed `.ssh/config.local`; HM's `.ssh/config` Includes it, so all hosts keep working |
 | macOS: Ghostty's `config` and `config.ghostty` in `~/Library/Application Support/com.mitchellh.ghostty/` | renamed `*.pre-hm` (Ghostty would load them on top of HM's `~/.config/ghostty/config`) |
+| macOS: the `~/.local/bin/pi` symlink (pi's self-updating install) | renamed `pi.pre-hm`, so Nix's `pi` is found first. `~/.pi/agent` is untouched |
+| `.nvm/nvm.sh`, `.nvm/nvm-exec`, `.nvm/bash_completion` | replaced (no backup) by links to the pinned nvm. Installed Node versions and aliases are untouched |
 
 Nothing is deleted. To undo on macOS, switch back to the old flake, restore the
 `*.pre-hm` files, and move `config.local` back:
@@ -68,6 +71,7 @@ sudo darwin-rebuild switch --flake ~/.config/nix   # the pre-HM system
 for f in ~/.*.pre-hm ~/.config/git/ignore.pre-hm; do mv "$f" "${f%.pre-hm}"; done
 mv ~/.ssh/config.local ~/.ssh/config
 G=~/Library/Application\ Support/com.mitchellh.ghostty; for f in "$G"/*.pre-hm; do mv "$f" "${f%.pre-hm}"; done
+mv ~/.local/bin/pi.pre-hm ~/.local/bin/pi
 ```
 
 ### This Mac specifically
@@ -110,14 +114,21 @@ What you get:
 - Ghostty from nixpkgs, sharing `home/ghostty.nix` with the Mac, and set as
   KDE's default terminal (Dolphin's "Open Terminal Here" etc.). Ctrl+Alt+T is
   still bound to Konsole.
-- GPU drivers for Nix GUI apps (`/run/opengl-driver`). bootstrap.sh does the
-  one-time root setup. If a later `hms` updates the drivers, it prints the
-  `sudo ... non-nixos-gpu-setup` command to run again.
+- GPU drivers for Nix GUI apps: nixGL wraps Ghostty so it loads Mesa from the
+  Nix store. No root setup; `hms` installs and updates it.
 - The login shell stays SteamOS's bash. Interactive bash (Konsole, SSH)
   switches to zsh, and stays in bash if `/nix` is ever missing.
 
 Renamed the Deck? Pass `--config deck@steamdeck`. Remove Nix entirely with
 `/nix/nix-installer uninstall`.
+
+## Work Ubuntu desktop
+
+The `duncanbeard@x86_64-linux` config adds `home/linux-desktop.nix`: Ghostty
+(nixGL-wrapped, so no root setup), Hack Nerd Font, and Symbols Nerd Font,
+which GNOME Terminal and Ptyxis fall back to for the prompt's icons. After
+the first `hms` with it, log out and back in so the app menu shows Ghostty
+and open terminals pick up the fonts.
 
 ## Day to day
 
@@ -126,7 +137,7 @@ Renamed the Deck? Pass `--config deck@steamdeck`. Remove Nix entirely with
 | Apply | `hms` (alias: darwin-rebuild on macOS, home-manager on Linux) |
 | Update pins | `nix flake update --flake ~/.dotfiles/nix`, then commit `flake.lock` |
 | Roll back | `sudo darwin-rebuild --rollback` / `home-manager switch --rollback` |
-| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools) |
+| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools; `./home/linux-desktop.nix` in `modules` for Ghostty and fonts) |
 | Rex channel / server | `my.rex.channel = "preview"` (default `"snapshot"`), `my.rex.server = true` (systemd user service; default off), in that user's or host's `modules` in `flake.nix` |
 
 Flakes only see files git knows about, so `git add` new files before switching.

@@ -16,6 +16,10 @@
     rex-preview.inputs.nixpkgs.follows = "nixpkgs";
     rex-snapshot.url = "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz";
     rex-snapshot.inputs.nixpkgs.follows = "nixpkgs";
+    # GPU drivers for Nix GUI apps on Linux desktops (home/linux-desktop.nix).
+    # Following nixpkgs keeps its Mesa in step with the apps' libraries.
+    nixgl.url = "github:nix-community/nixGL";
+    nixgl.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = inputs@{ self, nix-darwin, nixpkgs, nix-homebrew, home-manager, ... }:
@@ -32,7 +36,7 @@
     mkHome = { name, system, username, modules ? [ ] }:
       home-manager.lib.homeManagerConfiguration {
         pkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
-        extraSpecialArgs = { inherit rexFlakes; };
+        extraSpecialArgs = { inherit rexFlakes; inherit (inputs) nixgl; };
         modules = [
           ./home/linux.nix
           {
@@ -47,10 +51,13 @@
     # The username is the Nix stand-in for chezmoi's `email` prompt (flake
     # evaluation can't prompt), so a work login gets the work setup on any
     # box: WSL, a Linux machine, a container.
-    users = {
+    users = system: {
       duncan = [ ];
       root = [ ];
-      duncanbeard = [ { my.work = true; } ];
+      # On x86_64 this is the Ubuntu desktop, so it also gets Ghostty, Nerd
+      # Fonts and GPU drivers.
+      duncanbeard = [ { my.work = true; } ]
+        ++ lib.optional (system == "x86_64-linux") ./home/linux-desktop.nix;
     };
 
     # Generic configs: "duncan@x86_64-linux", "root@aarch64-linux", etc.
@@ -61,7 +68,7 @@
       lib.mapAttrsToList (username: modules: rec {
         name = "${username}@${system}";
         value = mkHome { inherit name system username modules; };
-      }) users
+      }) (users system)
     ) [ "x86_64-linux" "aarch64-linux" ]);
 
     # Named hosts win over the generic configs (bootstrap.sh tries these first).

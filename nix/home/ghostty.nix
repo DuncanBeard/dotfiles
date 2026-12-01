@@ -1,5 +1,6 @@
-# Ghostty settings shared by macOS (darwin.nix) and the Steam Deck (steamdeck.nix).
-# Platform-specific settings (font size, keybinds, macOS options) live there.
+# Ghostty settings shared by macOS (darwin.nix) and Linux desktops (linux-desktop.nix).
+# Platform-specific settings (font size, keybinds, macOS options) live in
+# darwin.nix and steamdeck.nix.
 { ... }:
 {
   programs.ghostty = {
