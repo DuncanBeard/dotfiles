@@ -9,7 +9,7 @@ let
   terminal = "${config.home.profileDirectory}/bin/ghostty --gtk-single-instance=false --working-directory=inherit";
 in
 {
-  imports = [ ./linux-desktop.nix ];  # Ghostty, Hack Nerd Font, GPU drivers
+  imports = [ ./linux-desktop.nix ];  # Ghostty, Nerd Fonts
 
   # ------------------------------------------------------------- Ghostty
   # From nixpkgs. Shows up in the Desktop Mode menu after logging out and in.

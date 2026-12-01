@@ -16,6 +16,10 @@
     rex-preview.inputs.nixpkgs.follows = "nixpkgs";
     rex-snapshot.url = "https://pkgs.superlogical.com/rex/nix/snapshot.tar.gz";
     rex-snapshot.inputs.nixpkgs.follows = "nixpkgs";
+    # GPU drivers for Nix GUI apps on Linux desktops (home/linux-desktop.nix).
+    # Following nixpkgs keeps its Mesa in step with the apps' libraries.
+    nixgl.url = "github:nix-community/nixGL";
+    nixgl.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = inputs@{ self, nix-darwin, nixpkgs, nix-homebrew, home-manager, ... }:
@@ -32,7 +36,7 @@
     mkHome = { name, system, username, modules ? [ ] }:
       home-manager.lib.homeManagerConfiguration {
         pkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
-        extraSpecialArgs = { inherit rexFlakes; };
+        extraSpecialArgs = { inherit rexFlakes; inherit (inputs) nixgl; };
         modules = [
           ./home/linux.nix
           {

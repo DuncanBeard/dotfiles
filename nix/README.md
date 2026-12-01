@@ -12,7 +12,7 @@ home/bash/prompt.sh  bash prompt, history, nvm (plain shell, no Nix escaping)
 home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on for the Mac)
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
-home/linux-desktop.nix  Linux with a screen: Ghostty, Nerd Fonts, GPU drivers (Steam Deck; work logins on x86_64)
+home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; work logins on x86_64)
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
@@ -114,9 +114,8 @@ What you get:
 - Ghostty from nixpkgs, sharing `home/ghostty.nix` with the Mac, and set as
   KDE's default terminal (Dolphin's "Open Terminal Here" etc.). Ctrl+Alt+T is
   still bound to Konsole.
-- GPU drivers for Nix GUI apps (`/run/opengl-driver`). bootstrap.sh does the
-  one-time root setup. If a later `hms` updates the drivers, it prints the
-  `sudo ... non-nixos-gpu-setup` command to run again.
+- GPU drivers for Nix GUI apps: nixGL wraps Ghostty so it loads Mesa from the
+  Nix store. No root setup; `hms` installs and updates it.
 - The login shell stays SteamOS's bash. Interactive bash (Konsole, SSH)
   switches to zsh, and stays in bash if `/nix` is ever missing.
 
@@ -125,17 +124,11 @@ Renamed the Deck? Pass `--config deck@steamdeck`. Remove Nix entirely with
 
 ## Work Ubuntu desktop
 
-The `duncanbeard@x86_64-linux` config adds `home/linux-desktop.nix`: Ghostty,
-Hack Nerd Font, and Symbols Nerd Font, which GNOME Terminal and Ptyxis fall
-back to for the prompt's icons. Machines bootstrapped before that need two
-steps after `hms`:
-
-```sh
-sudo "$(readlink -f ~/.nix-profile/bin/non-nixos-gpu-setup)"   # once: GPU drivers for Ghostty
-```
-
-Then log out and back in, so the app menu shows Ghostty and open terminals
-pick up the fonts.
+The `duncanbeard@x86_64-linux` config adds `home/linux-desktop.nix`: Ghostty
+(nixGL-wrapped, so no root setup), Hack Nerd Font, and Symbols Nerd Font,
+which GNOME Terminal and Ptyxis fall back to for the prompt's icons. After
+the first `hms` with it, log out and back in so the app menu shows Ghostty
+and open terminals pick up the fonts.
 
 ## Day to day
 
@@ -144,7 +137,7 @@ pick up the fonts.
 | Apply | `hms` (alias: darwin-rebuild on macOS, home-manager on Linux) |
 | Update pins | `nix flake update --flake ~/.dotfiles/nix`, then commit `flake.lock` |
 | Roll back | `sudo darwin-rebuild --rollback` / `home-manager switch --rollback` |
-| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools; `./home/linux-desktop.nix` in `modules` for Ghostty, fonts and GPU drivers) |
+| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools; `./home/linux-desktop.nix` in `modules` for Ghostty and fonts) |
 | Rex channel / server | `my.rex.channel = "preview"` (default `"snapshot"`), `my.rex.server = true` (systemd user service; default off), in that user's or host's `modules` in `flake.nix` |
 
 Flakes only see files git knows about, so `git add` new files before switching.
