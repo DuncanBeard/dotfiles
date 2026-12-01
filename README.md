@@ -27,11 +27,22 @@ before updating configuration files on every `chezmoi apply`.
 - Install App Installer (`winget`) first.
 - Missing packages are installed using exact IDs from the `winget` source.
   Existing packages are not upgraded; use `winget upgrade` separately.
-- Packages under `wingetOptional` (Dropbox, Insta360 Link Controller, Logseq,
-  PowerToys) are installed only when `chezmoi init` is answered yes for
+- Packages under `wingetOptional` (Dropbox, Insta360 Link Controller, PowerToys)
+  and Logseq are installed only when `chezmoi init` is answered yes for
   `optionalApps`. Answering no also stops managing their configuration files.
   Machines initialized before this prompt existed keep installing them until
   `chezmoi init` is rerun.
+- Logseq stays on 0.10.x, the last release that keeps graphs as Markdown files
+  (2.x is the database version).
+  [run_before_windows-logseq.ps1](./run_before_windows-logseq.ps1.tmpl) unpacks
+  the release zip pinned under `logseq` in packages.yaml to
+  `%LOCALAPPDATA%\Programs\LogseqPortable`, checking its SHA256, and adds a
+  Start menu shortcut. It isn't installed with winget because Intune's winget
+  remediation runs as SYSTEM, ignores `winget pin`, and installs 2.x next to a
+  winget 0.10.x; with no winget install there is nothing for it to upgrade.
+  A winget `Logseq.Logseq` install is uninstalled (one UAC prompt). Moving to
+  another release means changing `version` and `sha256`, then closing Logseq
+  before `chezmoi apply`.
 - Packages under `wingetNonMicrosoft` (Tailscale) are installed only when the
   configured email does not end in `@microsoft.com` (case-insensitive).
 - Sources under `wingetSources` (rex) are added with `--explicit` if missing.

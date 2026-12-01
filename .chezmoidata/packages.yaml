@@ -27,8 +27,18 @@ packages:
     wingetOptional:
       - Dropbox.Dropbox
       - Insta360.Link.Controller
-      - Logseq.Logseq
       - Microsoft.PowerToys
+    # Also optional: Logseq 0.10.x, the last release that keeps graphs as
+    # Markdown files (2.x is the database version). It's unpacked from the
+    # release zip instead of installed with winget, so winget sees nothing to
+    # upgrade: Intune's winget remediation runs as SYSTEM, ignores per-user
+    # pins, and installs 2.x next to a winget 0.10.x. A winget Logseq.Logseq
+    # install is removed. To move to another release, change version and
+    # sha256 (from the release's SHA256SUMS.txt).
+    logseq:
+      wingetId: Logseq.Logseq
+      version: "0.10.15"
+      sha256: 05fd9eee843347fc4fbb3e9993a2ca219915b87fbf8df91f3d87aaa3a4f11f0d
     # Installed only when the email is not an @microsoft.com address.
     wingetNonMicrosoft:
       - Tailscale.Tailscale
