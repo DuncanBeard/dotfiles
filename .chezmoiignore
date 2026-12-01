@@ -40,8 +40,6 @@ Library
 **/*.ps1
 {{ end }}
 {{ if not (dig "optionalApps" true .) }}
-.config/powertoys
-AppData/Local/Microsoft/PowerToys
 .logseq
 {{ end }}
 # Editor workspace for this repo, not a dotfile

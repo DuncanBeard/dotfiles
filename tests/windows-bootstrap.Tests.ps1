@@ -367,12 +367,10 @@ Describe 'Windows package gates' {
         Set-Content -LiteralPath $overridePath
       $output = (& chezmoi --source $repositoryRoot --override-data-file $overridePath execute-template --file $ignorePath) -join "`n"
       $LASTEXITCODE | Should -Be 0
-      foreach ($pattern in '.config/powertoys', 'AppData/Local/Microsoft/PowerToys', '.logseq') {
-        if ($case.Ignored) {
-          $output | Should -Match "(?m)^$([regex]::Escape($pattern))\r?$"
-        } else {
-          $output | Should -Not -Match "(?m)^$([regex]::Escape($pattern))\r?$"
-        }
+      if ($case.Ignored) {
+        $output | Should -Match '(?m)^\.logseq\r?$'
+      } else {
+        $output | Should -Not -Match '(?m)^\.logseq\r?$'
       }
     }
   }

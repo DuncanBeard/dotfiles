@@ -1,5 +1,5 @@
 {{- $email := promptStringOnce . "email" "Email address" -}}
-{{- $optionalApps := promptBoolOnce . "optionalApps" "Install optional apps (Dropbox, Insta360 Link Controller, Logseq, PowerToys)" -}}
+{{- $optionalApps := promptBoolOnce . "optionalApps" "Install optional apps (Dropbox, Insta360 Link Controller, Logseq)" -}}
 {{- $rexChannel := "" -}}
 {{- $rexServer := false -}}
 {{- if eq .chezmoi.os "windows" -}}

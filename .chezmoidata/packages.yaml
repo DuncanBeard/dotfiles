@@ -27,7 +27,6 @@ packages:
     wingetOptional:
       - Dropbox.Dropbox
       - Insta360.Link.Controller
-      - Microsoft.PowerToys
     # Also optional: Logseq 0.10.x, the last release that keeps graphs as
     # Markdown files (2.x is the database version). It's unpacked from the
     # release zip instead of installed with winget, so winget sees nothing to

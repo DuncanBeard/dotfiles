@@ -27,7 +27,7 @@ before updating configuration files on every `chezmoi apply`.
 - Install App Installer (`winget`) first.
 - Missing packages are installed using exact IDs from the `winget` source.
   Existing packages are not upgraded; use `winget upgrade` separately.
-- Packages under `wingetOptional` (Dropbox, Insta360 Link Controller, PowerToys)
+- Packages under `wingetOptional` (Dropbox, Insta360 Link Controller)
   and Logseq are installed only when `chezmoi init` is answered yes for
   `optionalApps`. Answering no also stops managing their configuration files.
   Machines initialized before this prompt existed keep installing them until
