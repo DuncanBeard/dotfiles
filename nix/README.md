@@ -10,6 +10,7 @@ overlay.nix        package fixes for every package set (mkHome, darwin.nix); one
 third_party/opensc OpenSC from Duncan's fork, fixed for IDPrime 930 badges (temporary; see ../AGENTS.md)
 third_party/python-fido2  python-fido2 from Duncan's fork, for the IDEMIA passkey card (temporary; see ../AGENTS.md)
 checks/            `nix flake check`: each overlay fix reaches the hosts that use it
+PLAN-nix-packages.md  plan: move these fixes to a packages repo with a GitHub Pages binary cache (not started)
 home/common.nix    every machine: git, tmux, tealdeer, ssh, first-switch takeover
 home/shell.nix     zsh (oh-my-zsh + oh-my-posh), bash, readline, nvm
 home/bash/prompt.sh  bash prompt, history, nvm (plain shell, no Nix escaping)
