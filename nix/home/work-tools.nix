@@ -1,4 +1,5 @@
-# Work tools for Ubuntu work laptops: Azure, Kubernetes, .NET, PowerShell,
+# Work tools for Ubuntu work laptops: Azure, Kubernetes, .NET (with the Azure
+# Artifacts NuGet credential provider), PowerShell,
 # Docker, VS Code, Remote Desktop and Git Credential Manager (Azure Repos).
 #
 # Gate: `my.workTools.enable`, set per host in ../flake.nix. Separate from
@@ -80,6 +81,8 @@ in
       # .NET and PowerShell
       dotnet
       powershell
+      # NuGet auth for Azure DevOps feeds; found via NUGET_PLUGIN_PATHS below.
+      azure-artifacts-credprovider
 
       # Docker client, with the compose and buildx plugins. The daemon comes
       # from apt (`workstation-setup`).
@@ -99,6 +102,12 @@ in
       # `hms` without logging out. Apphosts (`dotnet publish` output, global
       # tools) find the runtime with it.
       DOTNET_ROOT = "${config.home.profileDirectory}/share/dotnet";
+      # Azure Artifacts Credential Provider for `dotnet restore` (sign in once
+      # with `dotnet restore --interactive`). The DLL, not bin/'s wrapper:
+      # NuGet on .NET only runs plugins as `dotnet <dll>`. Through the
+      # profile, like DOTNET_ROOT. Replaces ~/.nuget/plugins, which NuGet
+      # skips while this is set.
+      NUGET_PLUGIN_PATHS = "${config.home.profileDirectory}/lib/azure-artifacts-credprovider/CredentialProvider.Microsoft.dll";
       # az uses Nix's bicep instead of downloading its own to ~/.azure/bin
       # (az config bicep.use_binary_from_path, as an environment variable).
       AZURE_BICEP_USE_BINARY_FROM_PATH = "true";

@@ -4,6 +4,10 @@
 final: prev: {
   opensc = import ./third_party/opensc { inherit (prev) opensc fetchFromGitHub; };
 
+  azure-artifacts-credprovider = final.callPackage ./third_party/azure-artifacts-credprovider {
+    inherit (prev) azure-artifacts-credprovider;
+  };
+
   # Python packages: applied to every Python version's package set.
   pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
     (pyfinal: pyprev: {
