@@ -26,7 +26,7 @@ home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
 home/intune.nix    `my.intune.enable`: `intune-setup`, fixed OpenSC for badge sign-in, passkey bridge (see below)
 home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart cards (part of intune.nix)
-home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, .NET, PowerShell, Docker CLI, VS Code, Remmina (see below)
+home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, .NET, PowerShell, Docker CLI, VS Code, Remmina, Git Credential Manager (see below)
 home/workstation-setup.nix  `workstation-setup` (sudo): Docker daemon for work-tools; Lemonade Server for `my.localLLM.enable`
 home/workstation-setup/  the script, and the Lemonade PPA's pinned signing key
 bootstrap.sh       new-machine setup (see below)
@@ -257,7 +257,10 @@ Two more per-host flags, both on for the Intune laptops in `flake.nix`:
   clean-child-env, like Ghostty, and pinned to the dock) and Remmina/FreeRDP.
   `DOTNET_ROOT` points at the profile's SDK and `~/.dotnet/tools` is on
   PATH. `AZURE_BICEP_USE_BINARY_FROM_PATH=true` makes `az` use Nix's bicep
-  rather than downloading its own.
+  rather than downloading its own. Git Credential Manager handles Azure Repos
+  (`dev.azure.com`, `*.visualstudio.com`) only, with Entra sign-in in Edge
+  (whatever the default browser) and tokens in GNOME Keyring; gh stays the
+  github.com helper.
 - `my.localLLM.enable` (`home/workstation-setup.nix`): Lemonade Server.
 
 Both have a root half in `workstation-setup` (run once, safe to re-run):

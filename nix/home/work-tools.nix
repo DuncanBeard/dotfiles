@@ -1,5 +1,5 @@
 # Work tools for Ubuntu work laptops: Azure, Kubernetes, .NET, PowerShell,
-# Docker, VS Code and Remote Desktop.
+# Docker, VS Code, Remote Desktop and Git Credential Manager (Azure Repos).
 #
 # Gate: `my.workTools.enable`, set per host in ../flake.nix. Separate from
 # `my.work` (git email, every work login incl. WSL and containers) and from
@@ -27,6 +27,28 @@ let
   vscode = cleanChildEnv (config.lib.nixGL.wrap pkgs.vscode);
 
   dotnet = pkgs.dotnet-sdk_10;
+
+  # Git Credential Manager, opening Entra sign-in in Edge (Intune-registered,
+  # so Conditional Access passes) rather than the default browser. GCM opens
+  # it with the first `xdg-open` on its PATH; nixpkgs' wrapper also turns the
+  # Intune broker off (GCM_MSAUTH_USEBROKER=false), so this is the only path.
+  # Order: cleanChildEnv saves the environment, gcmEdge puts the Edge
+  # `xdg-open` first, then nixpkgs' wrapper adds its LD_LIBRARY_PATH etc.;
+  # the shim restores the saved environment before starting apt's Edge.
+  edgeOpen = pkgs.writeShellScriptBin "xdg-open" ''
+    . ${cleanChildEnv.restoreScript}
+    # Detached: GCM pipes our stdout and stops reading when it exits.
+    for b in /usr/bin/microsoft-edge /usr/bin/xdg-open; do
+      [ -x "$b" ] && exec ${pkgs.util-linux}/bin/setsid -f "$b" "$@" >/dev/null 2>&1 </dev/null
+    done
+    echo "xdg-open (GCM): no Edge or xdg-open in /usr/bin" >&2
+    exit 127
+  '';
+  gcmEdge = pkgs.writeShellScriptBin "git-credential-manager" ''
+    export PATH="${edgeOpen}/bin:$PATH"
+    exec -a "$0" "${pkgs.git-credential-manager}/bin/git-credential-manager" "$@"
+  '';
+  git-credential-manager = cleanChildEnv gcmEdge;
 in
 {
   options.my.workTools.enable = lib.mkEnableOption ''
@@ -67,6 +89,9 @@ in
       vscode
       remmina
       freerdp      # sdl-freerdp/xfreerdp, e.g. /sec:aad for Entra-joined hosts
+
+      # On PATH too for `git credential-manager diagnose` etc.
+      git-credential-manager
     ];
 
     home.sessionVariables = {
@@ -80,6 +105,21 @@ in
     };
     # `dotnet tool install -g`
     home.sessionPath = [ "$HOME/.dotnet/tools" ];
+
+    # Git Credential Manager for Azure Repos (dev.azure.com and the legacy
+    # *.visualstudio.com hosts, e.g. msazure). Entra sign-in in Edge (see
+    # git-credential-manager above); tokens in GNOME Keyring.
+    # Scoped to those hosts so gh stays github.com's helper. This replaces
+    # `git-credential-manager configure`, which can't write HM's read-only
+    # git config. The "" resets any helper inherited from a wider scope.
+    programs.git.settings.credential =
+      let
+        gcm.helper = [ "" "${git-credential-manager}/bin/git-credential-manager" ];
+      in {
+        credentialStore = "secretservice";
+        "https://dev.azure.com" = gcm // { useHttpPath = true; };
+        "https://*.visualstudio.com" = gcm;
+      };
 
     # Colourised kubectl. zsh expands aliases recursively, so oh-my-zsh's
     # `k` (and kgp, ...) go through kubecolor too.
