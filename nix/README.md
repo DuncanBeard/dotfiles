@@ -8,6 +8,7 @@ flake.nix          inputs; darwinConfigurations; homeConfigurations (mkHome); ov
 darwin.nix         macOS system: Homebrew brews/casks, fonts, Touch ID, HM wiring
 overlay.nix        package fixes for every package set (mkHome, darwin.nix); one dir each in third_party/
 third_party/opensc OpenSC from Duncan's fork, fixed for IDPrime 930 badges (temporary; see ../AGENTS.md)
+third_party/python-fido2  python-fido2 from Duncan's fork, for the IDEMIA passkey card (temporary; see ../AGENTS.md)
 checks/            `nix flake check`: each overlay fix reaches the hosts that use it
 home/common.nix    every machine: git, tmux, tealdeer, ssh, first-switch takeover
 home/shell.nix     zsh (oh-my-zsh + oh-my-posh), bash, readline, nvm
@@ -226,8 +227,11 @@ Notes, learned the hard way:
   card with a FIDO applet, so pick "Security key" in Edge. `intune-setup`
   loads `uhid` and gives the seat user `/dev/uhid`; systemd's `60-fido-id`
   rules already give the virtual `/dev/hidraw*` to the seat user.
-  `python-fido2` is patched because the IDEMIA card rejects its CTAP2 probe
-  (`NFCCTAP_MSG` with P1=0x80, `6A86`). Web sign-ins only: Company Portal's
+  `python-fido2` comes from a fork
+  ([DuncanBeard/python-fido2](https://github.com/DuncanBeard/python-fido2/tree/pcsc-p1-fallback-2.2.1),
+  via `overlay.nix` and `third_party/python-fido2/`) because the IDEMIA card
+  rejects its CTAP2 probe (`NFCCTAP_MSG` with P1=0x80, `6A86`); the fork
+  retries with P1=0x00. Web sign-ins only: Company Portal's
   sign-in window has no WebAuthn, so enrollment still uses the badge
   certificate. Check with `fido2-token -L` (libfido2); debug with
   `systemctl --user stop fido2-hid-bridge; fido2-hid-bridge --debug`.

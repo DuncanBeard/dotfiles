@@ -121,6 +121,14 @@
         inherit (host.pkgs) runCommand opensc;
         hostModule = host.config.home.file.".local/lib/pkcs11/opensc-pkcs11.so".source;
       };
+    checks.x86_64-linux.python-fido2-pcsc-p1 =
+      let host = self.homeConfigurations."duncanbeard@ubuntu-thinkpad"; in
+      import ./checks/python-fido2-pcsc-p1.nix {
+        inherit (host.pkgs) runCommand python3;
+        bridge = lib.findFirst (p: (p.pname or "") == "fido2-hid-bridge")
+          (throw "no fido2-hid-bridge in the thinkpad's home.packages")
+          host.config.home.packages;
+      };
 
     # Expose the package set, including overlays, for convenience.
     darwinPackages = self.darwinConfigurations."Duncans-MacBook-Pro".pkgs;

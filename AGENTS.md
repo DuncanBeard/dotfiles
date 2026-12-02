@@ -48,3 +48,52 @@ Keep: the rest of `nix/home/intune.nix`, i.e. Nix's OpenSC registered with
 p11-kit (`~/.config/pkcs11/modules/`) and NSS (`~/.pki/nssdb`), and
 `intune-setup`. Ubuntu's apt OpenSC lags nixpkgs, so the Nix build stays the
 one the broker and Edge load; only its source changes back to upstream.
+
+## Temporary reminder: python-fido2 from Duncan's fork, PC/SC P1=0x00 fallback (from 2026-12-02)
+
+On or after 2027-01-02, check whether nixpkgs-unstable's python-fido2 handles
+cards that reject NFCCTAP_MSG with P1=0x80 (6A86) but accept P1=0x00, i.e.
+carries an upstream equivalent of commit `74ae63c` on
+github.com/DuncanBeard/python-fido2 (branch `pcsc-p1-fallback-2.2.1`). No
+upstream PR to Yubico/python-fido2 was filed as of 2026-12-02; if one exists
+now, note its number here and look for a python-fido2 release containing its
+merge in nixpkgs. Check (behavioural, so it also catches a different upstream
+fix; prints `fixed` or `not fixed`):
+
+```sh
+nix shell --refresh --impure --expr 'with (builtins.getFlake "github:NixOS/nixpkgs/nixpkgs-unstable").legacyPackages.${builtins.currentSystem}; python3.withPackages (ps: [ ps.fido2 ps.pyscard ])' -c python3 -c '
+from unittest import mock
+from fido2.hid import CAPABILITY
+from fido2.pcsc import CtapPcscDevice
+c = mock.Mock()
+c.transmit.side_effect = [(b"U2F_V2", 0x90, 0), (b"", 0x6A, 0x86), (b"", 0x90, 0)]
+print("fixed" if CAPABILITY.CBOR in CtapPcscDevice(c, "x").capabilities else "not fixed")'
+```
+
+If it isn't fixed, check again 30 days later. A nixpkgs bump past
+python-fido2 2.2.1 also forces the question: `nix/third_party/python-fido2`
+throws until it's either backed out or rebased onto the new version.
+
+Once it's fixed, back out the workaround:
+
+1. `nix flake update nixpkgs --flake ~/.dotfiles/nix` to a revision with the fix.
+2. Delete `nix/third_party/python-fido2/` and the `pythonPackagesExtensions`
+   entry for `fido2` in `nix/overlay.nix` (the whole `pythonPackagesExtensions`
+   attribute if it's the only one). If that leaves the overlay empty, remove
+   the overlay wiring as in the OpenSC reminder above.
+3. Delete `nix/checks/python-fido2-pcsc-p1.nix` and its `checks` entry in
+   `nix/flake.nix`, or keep it: unlike the OpenSC check it tests behaviour, so
+   it should pass against an upstream fix too.
+4. Docs: the `third_party/python-fido2` row in `nix/README.md`'s file table,
+   the python-fido2 sentence in its passkey note, and the fork mention in the
+   header comment of `nix/home/fido-bridge.nix`.
+5. Verify on the Intune laptop, with the IDEMIA FIDO card in a reader: `hms`,
+   then `fido2-token -I /dev/hidraw*` on the "FIDO2 Virtual USB Device" must
+   show `version strings: U2F_V2, FIDO_2_0` and `caps: 0x0c (nowink, cbor,
+   nomsg)` (stock python-fido2 without a fix gives no `FIDO_2_0`/`cbor`), and
+   `nix flake check` passes. Then sign in with the passkey in Edge.
+6. Delete this section (and this file, if it's the only one left), and the
+   `AGENTS.md` line in `.chezmoiignore` if the file is gone.
+
+Keep: `nix/home/fido-bridge.nix` (the bridge, its logging fix and the
+`intune-setup` uhid step); only python-fido2's source changes back to upstream.

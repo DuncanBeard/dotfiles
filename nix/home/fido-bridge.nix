@@ -8,8 +8,9 @@
 # card's own AAGUID; Company Portal's sign-in window has no WebAuthn at all,
 # so this is for web sign-ins only.
 #
-# python-fido2 is patched: it probes CTAP2 with NFCCTAP_MSG P1=0x80, which the
-# IDEMIA badge rejects (6A86), and then treats the card as U2F-only.
+# python-fido2 comes from Duncan's fork (../overlay.nix,
+# ../third_party/python-fido2): it probes CTAP2 with NFCCTAP_MSG P1=0x80, which
+# the IDEMIA badge rejects (6A86), and then treated the card as U2F-only.
 #
 # Part of the Intune setup: imported by ./intune.nix, on with
 # `my.intune.enable`.
@@ -35,11 +36,6 @@ let
     pythonImportsCheck = [ "uhid" ];
   };
 
-  fido2 = py.fido2.overridePythonAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./fido-bridge/python-fido2-pcsc-p1-fallback.patch ];
-    doCheck = false;  # upstream's suite; the patch is exercised by the bridge
-  });
-
   fido2-hid-bridge = py.buildPythonApplication {
     pname = "fido2-hid-bridge";
     version = "0.1.0-unstable-2026-06-29";
@@ -51,7 +47,7 @@ let
       hash = "sha256-DWxnMhGEfH/hDriFKZB3j4tImPUvKq2npG1ulf/Q2wo=";
     };
     build-system = [ py.poetry-core ];
-    dependencies = [ uhid fido2 py.pyscard ];
+    dependencies = [ uhid py.fido2 py.pyscard ];
     # Only used to build upstream's PyInstaller bundle.
     pythonRemoveDeps = [ "pyinstaller" ];
     pythonRelaxDeps = [ "pyscard" ];
