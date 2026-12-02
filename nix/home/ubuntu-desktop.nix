@@ -1,6 +1,6 @@
 # Ubuntu desktops (GNOME): ./linux-desktop.nix (Ghostty, Nerd Fonts, GPU
 # drivers) plus GNOME settings and dock pins. Not work-specific; the work-only
-# dock changes below sit behind my.work. Added in ../flake.nix (work logins on
+# dock changes and default browser below sit behind my.work. Added in ../flake.nix (work logins on
 # x86_64); add it to a personal Ubuntu desktop's `modules` there too.
 { config, lib, pkgs, ... }:
 let
@@ -72,4 +72,24 @@ in
     run ${dock-favorites}/bin/dock-favorites ${lib.escapeShellArgs
       (map (a: "+${a}") pin ++ map (a: "-${a}") unpin)}
   '';
+
+  # Work: Edge (installed by intune-setup) is the default browser, as in
+  # Settings > Apps > Default Apps. `gio mime` writes the same user defaults
+  # to ~/.config/mimeapps.list, which beat Ubuntu's Firefox defaults; other
+  # associations in it stay. (HM's xdg.mimeApps would own the whole file,
+  # read-only.) The types are xdg-settings' for GNOME. Re-applied on every
+  # hms, like the dock pins; skipped until Edge is installed.
+  home.activation.defaultBrowser = lib.mkIf config.my.work
+    (lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      if [ -e /usr/share/applications/microsoft-edge.desktop ] && [ -x /usr/bin/gio ]; then
+        for t in text/html application/xhtml+xml x-scheme-handler/http \
+                 x-scheme-handler/https x-scheme-handler/about x-scheme-handler/unknown; do
+          # Distro dirs only (see dock-favorites.sh); gio just needs to find Edge.
+          run ${pkgs.coreutils}/bin/env XDG_DATA_DIRS=/usr/local/share:/usr/share \
+            GIO_USE_VFS=local /usr/bin/gio mime "$t" microsoft-edge.desktop >/dev/null
+        done
+      else
+        verboseEcho "Edge isn't installed yet (intune-setup); default browser unchanged"
+      fi
+    '');
 }

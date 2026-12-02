@@ -18,7 +18,7 @@ home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on 
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
 home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; Ubuntu desktops via ubuntu-desktop.nix)
-home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, dock pins (work logins on x86_64)
+home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, dock pins, Edge as default browser at work (work logins on x86_64)
 home/ubuntu-desktop/dock-favorites.sh  pins/unpins dock apps, leaving other pins alone
 home/lib/clean-child-env.nix  keeps Nix GUI apps' wrapper environment (Ghostty, VS Code) out of the programs they start
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
@@ -162,6 +162,10 @@ GNOME settings (dconf, reapplied by every `hms`):
   Firefox for Edge (Edge comes from `intune-setup`). Only these apps are
   touched; other pins and the order stay as you leave them, and new pins go at
   the end.
+- Work logins: Edge is the default browser (links and HTML files), set with
+  `gio mime` in `~/.config/mimeapps.list` like Settings > Default Apps. Other
+  associations there are left alone; skipped until `intune-setup` installs
+  Edge.
 
 Ghostty, Ubuntu only: one line per mouse wheel click instead of three
 (`mouse-scroll-multiplier`). Ghostty scrolls by whole lines, so a wheel jumps
