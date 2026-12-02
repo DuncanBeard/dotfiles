@@ -15,7 +15,9 @@ home/bash/prompt.sh  bash prompt, history, nvm (plain shell, no Nix escaping)
 home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on for the Mac)
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
-home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; work logins on x86_64)
+home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; Ubuntu desktops via ubuntu-desktop.nix)
+home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, dock pins (work logins on x86_64)
+home/ubuntu-desktop/dock-favorites.sh  pins/unpins dock apps, leaving other pins alone
 home/lib/clean-child-env.nix  keeps Ghostty's Nix wrapper environment out of the programs it starts
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
@@ -128,13 +130,39 @@ What you get:
 Renamed the Deck? Pass `--config deck@steamdeck`. Remove Nix entirely with
 `/nix/nix-installer uninstall`.
 
-## Work Ubuntu desktop
+## Ubuntu desktops
 
-The `duncanbeard@x86_64-linux` config adds `home/linux-desktop.nix`: Ghostty
+`home/ubuntu-desktop.nix` is the Ubuntu (GNOME) desktop setup. It isn't
+work-specific, but today only the work login uses it: the
+`duncanbeard@x86_64-linux` config adds it. For a personal Ubuntu desktop, add
+`./home/ubuntu-desktop.nix` to that host's `modules` in `flake.nix`.
+
+It brings in `home/linux-desktop.nix`: Ghostty
 (nixGL-wrapped, so no root setup), Hack Nerd Font, and Symbols Nerd Font,
 which GNOME Terminal and Ptyxis fall back to for the prompt's icons. After
 the first `hms` with it, log out and back in so the app menu shows Ghostty
 and open terminals pick up the fonts.
+
+GNOME settings (dconf, reapplied by every `hms`):
+
+- Pointer acceleration off (`accel-profile` `flat`) for mice, touchpads and
+  the TrackPoint. GNOME has no scroll acceleration setting to turn off.
+- Natural (macOS-style) scrolling for mice and touchpads alike. The
+  TrackPoint follows the mouse setting.
+- Touchpad: tap to click off; right click is a two-finger press, not the
+  bottom-right corner.
+- Tiling Assistant's popup off: snapping a window to one side no longer offers
+  the other windows to fill the rest. Edge snapping still works.
+- Dock: Ghostty pinned; App Center and Help unpinned. Work logins also swap
+  Firefox for Edge (Edge comes from `intune-setup`). Only these apps are
+  touched; other pins and the order stay as you leave them, and new pins go at
+  the end.
+
+Ghostty, Ubuntu only: one line per mouse wheel click instead of three
+(`mouse-scroll-multiplier`). Ghostty scrolls by whole lines, so a wheel jumps
+more than in other apps.
+
+### Ghostty's environment
 
 Ghostty's wrappers (nixGL's Mesa, nixpkgs' GTK setup) export variables such
 as `LD_LIBRARY_PATH` and `GDK_PIXBUF_MODULE_FILE` that distro programs break
@@ -214,7 +242,7 @@ Notes, learned the hard way:
 | Apply | `hms` (alias: darwin-rebuild on macOS, home-manager on Linux) |
 | Update pins | `nix flake update --flake ~/.dotfiles/nix`, then commit `flake.lock` |
 | Roll back | `sudo darwin-rebuild --rollback` / `home-manager switch --rollback` |
-| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools; `./home/linux-desktop.nix` in `modules` for Ghostty and fonts) |
+| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools; `./home/ubuntu-desktop.nix` in `modules` for an Ubuntu desktop, `./home/linux-desktop.nix` for just Ghostty and fonts) |
 | Rex channel / server | `my.rex.channel = "preview"` (default `"snapshot"`), `my.rex.server = true` (systemd user service; default off), in that user's or host's `modules` in `flake.nix` |
 
 Flakes only see files git knows about, so `git add` new files before switching.

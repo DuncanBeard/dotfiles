@@ -59,9 +59,9 @@
       duncan = [ ];
       root = [ ];
       # On x86_64 this is the Ubuntu desktop, so it also gets Ghostty, Nerd
-      # Fonts and GPU drivers.
+      # Fonts, GPU drivers, and GNOME settings and dock pins.
       duncanbeard = [ { my.work = true; } ]
-        ++ lib.optional (system == "x86_64-linux") ./home/linux-desktop.nix;
+        ++ lib.optional (system == "x86_64-linux") ./home/ubuntu-desktop.nix;
     };
 
     # Generic configs: "duncan@x86_64-linux", "root@aarch64-linux", etc.

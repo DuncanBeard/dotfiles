@@ -1,6 +1,6 @@
 # Linux machines with a screen: Ghostty, Nerd Fonts, and graphics drivers for
-# Nix-built GUI apps. Added in ../flake.nix (work logins on x86_64, i.e. the
-# Ubuntu desktop) and by ./steamdeck.nix.
+# Nix-built GUI apps. Imported by ./ubuntu-desktop.nix (added in ../flake.nix
+# for work logins on x86_64) and ./steamdeck.nix.
 { config, lib, nixgl, pkgs, ... }:
 let
   cleanChildEnv = import ./lib/clean-child-env.nix { inherit lib pkgs; };
