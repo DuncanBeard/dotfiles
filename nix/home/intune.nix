@@ -11,7 +11,7 @@
 #    sets the PAM password policy Intune's compliance check reads, and gives
 #    the logged-in user /dev/uhid for the passkey bridge.
 #    Run it once per machine; it's safe to re-run.
-#  - User (here, applied by `hms`): a patched OpenSC (see below), registered
+#  - User (here, applied by `hms`): a fixed OpenSC (see below), registered
 #    with p11-kit for the broker/Company Portal and with NSS for Edge; and
 #    fido2-hid-bridge (./fido-bridge.nix), so Edge can use passkeys on FIDO
 #    smart cards.
@@ -41,19 +41,13 @@ let
       '') microsoftKeys)}
     '';
 
-  # OpenSC with a fix for Gemalto IDPrime 930 badges. Each key container has
-  # two key slots, key exchange (kxcNN certificates) at 0x10 + 2n and signature
-  # (kscNN) at 0x11 + 2n, but OpenSC (0.27, and master as of 2026-12) always
-  # uses 0x11. Microsoft badges hold a kxc00 certificate, so the card answers
-  # the signature with 6A88 ("referenced data not found"), the TLS client-auth
-  # handshake to certauth.login.microsoftonline.com fails, and sign-in loops
-  # back to the start after the PIN.
+  # OpenSC with a fix for Gemalto IDPrime 930 badges (sign-in looped back to
+  # the start after the PIN): ../overlay.nix builds it from Duncan's fork, see
+  # ../third_party/opensc.
   #
   # Nix-built, but it loads fine into Ubuntu processes: it needs glibc <= 2.38
   # and OpenSSL 3.0 symbols, and its pcsclite client talks to Ubuntu's pcscd.
-  opensc = pkgs.opensc.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./intune/opensc-idprime-930-kxc.patch ];
-  });
+  opensc = pkgs.opensc;
   # A fixed path for NSS, whose module list stores the library path.
   openscModule = "${home}/.local/lib/pkcs11/opensc-pkcs11.so";
 

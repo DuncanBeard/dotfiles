@@ -35,7 +35,11 @@
     # Standalone Home Manager for Linux (any distro; not NixOS).
     mkHome = { name, system, username, modules ? [ ] }:
       home-manager.lib.homeManagerConfiguration {
-        pkgs = import nixpkgs { inherit system; config.allowUnfree = true; };
+        pkgs = import nixpkgs {
+          inherit system;
+          config.allowUnfree = true;
+          overlays = [ self.overlays.default ];  # ./overlay.nix
+        };
         extraSpecialArgs = { inherit rexFlakes; inherit (inputs) nixgl; };
         modules = [
           ./home/linux.nix
@@ -106,6 +110,17 @@
     };
 
     homeConfigurations = generic // hosts;
+
+    # Package fixes for every package set above (mkHome, darwin.nix).
+    overlays.default = import ./overlay.nix;
+
+    # `nix flake check`: each overlay fix is in what the hosts actually use.
+    checks.x86_64-linux.opensc-idprime-kxc =
+      let host = self.homeConfigurations."duncanbeard@ubuntu-thinkpad"; in
+      import ./checks/opensc-idprime-kxc.nix {
+        inherit (host.pkgs) runCommand opensc;
+        hostModule = host.config.home.file.".local/lib/pkcs11/opensc-pkcs11.so".source;
+      };
 
     # Expose the package set, including overlays, for convenience.
     darwinPackages = self.darwinConfigurations."Duncans-MacBook-Pro".pkgs;

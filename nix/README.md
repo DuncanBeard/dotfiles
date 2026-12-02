@@ -4,8 +4,11 @@ Nix config for macOS (nix-darwin + Home Manager) and Linux (standalone Home
 Manager). Chezmoi ignores this directory (see `../.chezmoiignore`).
 
 ```
-flake.nix          inputs; darwinConfigurations; homeConfigurations (mkHome)
+flake.nix          inputs; darwinConfigurations; homeConfigurations (mkHome); overlays; checks
 darwin.nix         macOS system: Homebrew brews/casks, fonts, Touch ID, HM wiring
+overlay.nix        package fixes for every package set (mkHome, darwin.nix); one dir each in third_party/
+third_party/opensc OpenSC from Duncan's fork, fixed for IDPrime 930 badges (temporary; see ../AGENTS.md)
+checks/            `nix flake check`: each overlay fix reaches the hosts that use it
 home/common.nix    every machine: git, tmux, tealdeer, ssh, first-switch takeover
 home/shell.nix     zsh (oh-my-zsh + oh-my-posh), bash, readline, nvm
 home/bash/prompt.sh  bash prompt, history, nvm (plain shell, no Nix escaping)
@@ -17,7 +20,7 @@ home/lib/clean-child-env.nix  keeps Ghostty's Nix wrapper environment out of the
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
-home/intune.nix    `my.intune.enable`: `intune-setup`, patched OpenSC for badge sign-in, passkey bridge (see below)
+home/intune.nix    `my.intune.enable`: `intune-setup`, fixed OpenSC for badge sign-in, passkey bridge (see below)
 home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart cards (part of intune.nix)
 bootstrap.sh       new-machine setup (see below)
 ```
@@ -159,11 +162,16 @@ intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pc
 
 Notes, learned the hard way:
 
-- **OpenSC is patched** (`home/intune/opensc-idprime-930-kxc.patch`). On
-  Gemalto IDPrime 930 badges, stock OpenSC signs with the wrong key slot, so
-  sign-in loops back to the start after the PIN. `hms` registers the patched
-  build with p11-kit (`~/.config/pkcs11/modules/`, used by Company Portal) and
-  NSS (`~/.pki/nssdb`, used by Edge). Ubuntu's own `opensc` isn't needed.
+- **OpenSC comes from a fork**
+  ([DuncanBeard/OpenSC](https://github.com/DuncanBeard/OpenSC/tree/idprime-930-kxc-keyref-0.27.1),
+  upstream 0.27.1 plus one commit), via `overlay.nix` and
+  `third_party/opensc/`. On Gemalto IDPrime 930 badges, stock OpenSC signs
+  with the wrong key slot (the signature slot, for a key-exchange `kxc00`
+  certificate), so sign-in loops back to the start after the PIN. `hms`
+  registers the fixed build with p11-kit (`~/.config/pkcs11/modules/`, used
+  by Company Portal) and NSS (`~/.pki/nssdb`, used by Edge). Ubuntu's own
+  `opensc` isn't needed. `nix flake check` fails if the hosts lose the fix;
+  `../AGENTS.md` says when to drop the fork.
 - **Ghostty used to leak Nix's Mesa** (`LD_LIBRARY_PATH`, `__EGL_*`) into
   everything it started, and the distro's WebKit aborts on it, so Company
   Portal crashed when started from a terminal. Fixed by

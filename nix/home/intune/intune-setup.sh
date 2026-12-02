@@ -10,7 +10,7 @@ Installs Microsoft Edge, Intune Company Portal and smart card support
 (pcscd, libccid), sets the password policy Intune's compliance check wants,
 sets up /dev/uhid for the passkey bridge, then offers to open Company Portal
 to enroll this device.
-OpenSC comes from Home Manager (hms), patched for IDPrime badges.
+OpenSC comes from Home Manager (hms), fixed for IDPrime badges.
 
   --no-enroll   set everything up but don't open Company Portal
 EOF
@@ -40,7 +40,7 @@ fi
 . /etc/os-release
 [ "${ID:-}" = ubuntu ] || die "Intune on Linux supports Ubuntu only (this is ${ID:-unknown})"
 [ "$(dpkg --print-architecture)" = amd64 ] || die "Intune on Linux is amd64 only"
-# OpenSC itself is Home Manager's (patched for IDPrime badges; ../intune.nix):
+# OpenSC itself is Home Manager's (fixed for IDPrime badges; ../intune.nix):
 # registered with p11-kit for Company Portal and with ~/.pki/nssdb for Edge.
 [ -e "$HOME/.config/pkcs11/modules/opensc-pkcs11.module" ] \
   || die "OpenSC isn't registered with p11-kit; run hms first"
