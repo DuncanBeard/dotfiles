@@ -7,8 +7,8 @@ usage() {
 Usage: intune-setup [--no-enroll]
 
 Installs Microsoft Edge, Intune Company Portal and smart card support
-(pcscd, libccid, OpenSC), registers OpenSC with Edge's NSS database, then
-offers to open Company Portal to enroll this device.
+(pcscd, libccid), then offers to open Company Portal to enroll this device.
+OpenSC comes from Home Manager (hms), patched for IDPrime badges.
 
   --no-enroll   set everything up but don't open Company Portal
 EOF
@@ -38,6 +38,10 @@ fi
 . /etc/os-release
 [ "${ID:-}" = ubuntu ] || die "Intune on Linux supports Ubuntu only (this is ${ID:-unknown})"
 [ "$(dpkg --print-architecture)" = amd64 ] || die "Intune on Linux is amd64 only"
+# OpenSC itself is Home Manager's (patched for IDPrime badges; ../intune.nix):
+# registered with p11-kit for Company Portal and with ~/.pki/nssdb for Edge.
+[ -e "$HOME/.config/pkcs11/modules/opensc-pkcs11.module" ] \
+  || die "OpenSC isn't registered with p11-kit; run hms first"
 
 MS_REPO="https://packages.microsoft.com/ubuntu/${VERSION_ID}/prod"
 curl -fsS -o /dev/null "$MS_REPO/dists/$VERSION_CODENAME/Release" \
@@ -48,7 +52,9 @@ sudo -v
 
 # ------------------------------------------------------------ apt repos
 step "Microsoft apt repos"
-sudo install -D -o root -g root -m 644 "@microsoftKey@" /etc/apt/keyrings/microsoft.asc
+# Binary keyring with both Microsoft keys (2015 and 2025); see ../intune.nix.
+sudo install -D -o root -g root -m 644 "@microsoftKey@" /etc/apt/keyrings/microsoft.gpg
+sudo rm -f /etc/apt/keyrings/microsoft.asc  # earlier versions of this script
 
 write_root() {  # write_root PATH: stdin -> PATH, only if it changed
   local tmp; tmp="$(mktemp)"; cat >"$tmp"
@@ -64,7 +70,7 @@ URIs: $MS_REPO
 Suites: $VERSION_CODENAME
 Components: main
 Architectures: amd64
-Signed-By: /etc/apt/keyrings/microsoft.asc
+Signed-By: /etc/apt/keyrings/microsoft.gpg
 EOF
 
 write_root /etc/apt/sources.list.d/microsoft-edge.sources <<EOF
@@ -73,7 +79,7 @@ URIs: https://packages.microsoft.com/repos/edge
 Suites: stable
 Components: main
 Architectures: amd64
-Signed-By: /etc/apt/keyrings/microsoft.asc
+Signed-By: /etc/apt/keyrings/microsoft.gpg
 EOF
 
 # Stop Edge's package from adding its own microsoft-edge.list, which would
@@ -93,37 +99,23 @@ sudo apt-get update
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y \
   microsoft-edge-stable \
   intune-portal \
-  pcscd libccid pcsc-tools \
-  opensc libnss3-tools
+  pcscd libccid pcsc-tools
 
 # ---------------------------------------------------------- smart cards
 step "pcscd"
-sudo systemctl enable --now pcscd.socket
+# libccid's udev rule (92-libccid.rules) hands CCID readers to the pcscd group,
+# but only on "add". Readers already plugged in when libccid was installed (and
+# the built-in one, always) stay root-owned and pcscd gets LIBUSB_ERROR_ACCESS,
+# so replay "add" for smart card class (0b) devices.
+sudo udevadm trigger --action=add --subsystem-match=usb \
+  --property-match='ID_USB_INTERFACES=*:0b0000:*'
+sudo udevadm settle
+sudo systemctl enable pcscd.socket
+sudo systemctl restart pcscd.socket
+sudo systemctl stop pcscd.service 2>/dev/null || true  # socket restarts it with access
 info "readers:"
-if command -v pcsc_scan >/dev/null; then
-  timeout 3 pcsc_scan -r 2>/dev/null | sed 's/^/      /' || true
-fi
-
-step "OpenSC in Edge's NSS database (~/.pki/nssdb)"
-OPENSC=""
-for f in /usr/lib/x86_64-linux-gnu/opensc-pkcs11.so \
-         /usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so; do
-  [ -e "$f" ] && { OPENSC="$f"; break; }
-done
-[ -n "$OPENSC" ] || die "opensc-pkcs11.so not found"
-
-NSSDB="sql:$HOME/.pki/nssdb"
-if [ ! -e "$HOME/.pki/nssdb/cert9.db" ]; then
-  mkdir -p "$HOME/.pki/nssdb"
-  certutil -N -d "$NSSDB" --empty-password
-  info "created $HOME/.pki/nssdb"
-fi
-if modutil -dbdir "$NSSDB" -list 2>/dev/null | grep -q 'OpenSC'; then
-  info "OpenSC already registered"
-else
-  # -force: skip modutil's "close your browser" prompt. Restart Edge after.
-  modutil -dbdir "$NSSDB" -add OpenSC -libfile "$OPENSC" -force
-  info "registered $OPENSC (restart Edge if it's open)"
+if ! opensc-tool -l 2>&1 | sed 's/^/      /' | tee /dev/stderr | grep -q '^      [0-9]'; then
+  info "WARNING: pcscd sees no readers; see: journalctl -u pcscd -b"
 fi
 
 # ------------------------------------------------------------- enroll
@@ -135,6 +127,11 @@ fi
 printf '    Open Company Portal now to enroll this device? [y/N] '
 read -r ans
 case "$ans" in
-  [yY]*) setsid intune-portal >/dev/null 2>&1 & info "Company Portal launched";;
+  # systemd-run: start it with the session's environment, not this shell's.
+  # Terminals wrapped by nixGL (Ghostty, see ../linux-desktop.nix) export
+  # LD_LIBRARY_PATH/__EGL_* for Nix's Mesa, which makes the distro's WebKit
+  # abort ("Could not create default EGL display").
+  [yY]*) systemd-run --user --collect --quiet intune-portal
+         info "Company Portal launched";;
   *)     info "skipped; run intune-portal to enroll later";;
 esac

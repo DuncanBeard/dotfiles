@@ -82,7 +82,16 @@
       #   name = "duncan@thallium"; system = "x86_64-linux"; username = "duncan";
       #   modules = [ { my.workstation = true; my.rex.server = true; } ];
       # };
-    };
+
+      # Intune-enrolled Ubuntu laptops: the generic duncanbeard setup plus
+      # `intune-setup` (home/intune.nix). Opt-in per hostname so WSL and
+      # personal boxes never get it.
+    } // lib.genAttrs [
+      "duncanbeard@ubuntu-thinkpad"
+    ] (name: mkHome {
+      inherit name; system = "x86_64-linux"; username = "duncanbeard";
+      modules = (users "x86_64-linux").duncanbeard ++ [ { my.intune.enable = true; } ];
+    });
   in
   {
     # Build darwin flake using:

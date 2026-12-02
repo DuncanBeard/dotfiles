@@ -16,6 +16,7 @@ home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam 
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
+home/intune.nix    `my.intune.enable`: `intune-setup`, patched OpenSC for badge sign-in (see below)
 bootstrap.sh       new-machine setup (see below)
 ```
 
@@ -129,6 +130,39 @@ The `duncanbeard@x86_64-linux` config adds `home/linux-desktop.nix`: Ghostty
 which GNOME Terminal and Ptyxis fall back to for the prompt's icons. After
 the first `hms` with it, log out and back in so the app menu shows Ghostty
 and open terminals pick up the fonts.
+
+### Intune enrollment
+
+Only hosts listed by name in `flake.nix` (`duncanbeard@ubuntu-thinkpad`, ...)
+set `my.intune.enable`. WSL and other `duncanbeard` logins use the generic
+config and never get it. To add a laptop, add `duncanbeard@<hostname>` to that
+list, then:
+
+```sh
+~/.dotfiles/nix/bootstrap.sh   # or hms, if Nix is already set up
+intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pcscd
+# reboot, then open Company Portal from the app menu and sign in with the badge
+```
+
+Notes, learned the hard way:
+
+- **OpenSC is patched** (`home/intune/opensc-idprime-930-kxc.patch`). On
+  Gemalto IDPrime 930 badges, stock OpenSC signs with the wrong key slot, so
+  sign-in loops back to the start after the PIN. `hms` registers the patched
+  build with p11-kit (`~/.config/pkcs11/modules/`, used by Company Portal) and
+  NSS (`~/.pki/nssdb`, used by Edge). Ubuntu's own `opensc` isn't needed.
+- **Start Company Portal from the app menu**, not from Ghostty. Ghostty's
+  nixGL wrapper exports Nix's Mesa (`LD_LIBRARY_PATH`, `__EGL_*`) to child
+  processes, and the distro's WebKit aborts on it.
+- `intune-setup` replays udev "add" for card readers, because `libccid`'s rule
+  only fixes permissions on plug-in. Without that, `pcscd` can't open readers
+  that were already connected (or built in), and Company Portal says "no
+  certificate detected".
+- The Ubuntu 26.04 Intune repo is signed with Microsoft's 2025 key; Edge's
+  repo still uses the 2015 one. Both are pinned in `home/intune.nix`.
+- Debugging: the broker logs to `journalctl --user -b | grep identity-broker`.
+  For TLS detail, run it with `systemd-run --user -E GNUTLS_DEBUG_LEVEL=3 ...`;
+  for card traffic, point `OPENSC_CONF` at a config with `debug = 9`.
 
 ## Day to day
 
