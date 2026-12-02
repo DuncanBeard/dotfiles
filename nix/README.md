@@ -20,12 +20,15 @@ home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
 home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; Ubuntu desktops via ubuntu-desktop.nix)
 home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, dock pins (work logins on x86_64)
 home/ubuntu-desktop/dock-favorites.sh  pins/unpins dock apps, leaving other pins alone
-home/lib/clean-child-env.nix  keeps Ghostty's Nix wrapper environment out of the programs it starts
+home/lib/clean-child-env.nix  keeps Nix GUI apps' wrapper environment (Ghostty, VS Code) out of the programs they start
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
 home/intune.nix    `my.intune.enable`: `intune-setup`, fixed OpenSC for badge sign-in, passkey bridge (see below)
 home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart cards (part of intune.nix)
+home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, .NET, PowerShell, Docker CLI, VS Code, Remmina (see below)
+home/workstation-setup.nix  `workstation-setup` (sudo): Docker daemon for work-tools; Lemonade Server for `my.localLLM.enable`
+home/workstation-setup/  the script, and the Lemonade PPA's pinned signing key
 bootstrap.sh       new-machine setup (see below)
 ```
 
@@ -172,7 +175,9 @@ on: Ubuntu's WebKit aborts, snap Firefox can't load images.
 `home/lib/clean-child-env.nix` adds an outer wrapper that saves the original
 values, and the top of `.zshenv`/`.bashrc` restores them, so programs run
 from Ghostty see the session's environment. The variable list is read from
-the wrappers at build time. To check from a Ghostty shell:
+the wrappers at build time. VS Code (work tools) gets the same wrapper, and
+one shared `restore.sh` undoes whichever app saved the environment. To check
+from a Ghostty or VS Code shell:
 `env | grep -E 'LD_LIBRARY_PATH|GDK_PIXBUF|__NIXWRAP'` should print nothing.
 Ghostty windows opened before the change keep the old environment until
 Ghostty restarts.
@@ -240,6 +245,50 @@ Notes, learned the hard way:
   For TLS detail, run it with `systemd-run --user -E GNUTLS_DEBUG_LEVEL=3 ...`;
   for card traffic, point `OPENSC_CONF` at a config with `debug = 9`.
 
+### Work tools and local LLMs
+
+Two more per-host flags, both on for the Intune laptops in `flake.nix`:
+
+- `my.workTools.enable` (`home/work-tools.nix`, needs `my.work`): `az`,
+  `bicep`, `kubectl` (aliased to `kubecolor`; oh-my-zsh's `kubectl` plugin
+  adds `k`, `kgp`, ...), Azure's `kubelogin`, `kubectx`/`kubens`,
+  `kustomize`, `k9s`, `helm` (Helm 4 in current nixpkgs), the .NET 10 SDK,
+  `pwsh`, the Docker CLI (compose and buildx included), VS Code (nixGL and
+  clean-child-env, like Ghostty, and pinned to the dock) and Remmina/FreeRDP.
+  `DOTNET_ROOT` points at the profile's SDK and `~/.dotnet/tools` is on
+  PATH. `AZURE_BICEP_USE_BINARY_FROM_PATH=true` makes `az` use Nix's bicep
+  rather than downloading its own.
+- `my.localLLM.enable` (`home/workstation-setup.nix`): Lemonade Server.
+
+Both have a root half in `workstation-setup` (run once, safe to re-run):
+
+```sh
+hms
+workstation-setup   # sudo: docker.io + docker group; Lemonade from its PPA
+# log out and back in for the docker group
+```
+
+- **Docker**: the daemon is Ubuntu's `docker.io` (it needs root, so it can't
+  come from Home Manager). Its own CLI lands in `/usr/bin`, but Nix's is first
+  on PATH. The docker group is root-equivalent.
+- **Lemonade** comes from `ppa:lemonade-team/stable`, with its signing key
+  pinned in `home/workstation-setup/lemonade-ppa.asc` (the build checks the
+  fingerprint). An apt pin takes only `lemonade-server`/`lemonade-desktop` from
+  the PPA, which also carries rebuilt Node packages and NPU drivers. It runs
+  as the system `lemond.service` (user `lemonade`, models in
+  `/var/lib/lemonade`) on http://localhost:13305; `workstation-setup` turns off
+  its UDP discovery broadcast. No NPU here: Lemonade's NPU backends need XDNA2
+  (Strix and later), and this ThinkPad's Phoenix is XDNA1, so models run on
+  the iGPU (Vulkan) or the CPU.
+- **Not available on Linux**: the Windows App (Remote Desktop; use Remmina,
+  or https://windows.cloud.microsoft in Edge for Cloud PCs and AVD) and a
+  Teams client (use the web app in Edge and install it as an app;
+  `teams-for-linux` is a community wrapper, not Microsoft's).
+- Turning a flag off removes the Nix half on the next `hms`, but not what
+  `workstation-setup` installed: `sudo apt purge docker.io` /
+  `sudo apt purge lemonade-server`, then delete
+  `/etc/apt/{sources.list.d/lemonade.sources,preferences.d/lemonade,keyrings/lemonade.gpg}`.
+
 ## Day to day
 
 | | |
@@ -247,7 +296,7 @@ Notes, learned the hard way:
 | Apply | `hms` (alias: darwin-rebuild on macOS, home-manager on Linux) |
 | Update pins | `nix flake update --flake ~/.dotfiles/nix`, then commit `flake.lock` |
 | Roll back | `sudo darwin-rebuild --rollback` / `home-manager switch --rollback` |
-| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools; `./home/ubuntu-desktop.nix` in `modules` for an Ubuntu desktop, `./home/linux-desktop.nix` for just Ghostty and fonts) |
+| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools; `my.workTools.enable` / `my.localLLM.enable` for a work laptop; `./home/ubuntu-desktop.nix` in `modules` for an Ubuntu desktop, `./home/linux-desktop.nix` for just Ghostty and fonts) |
 | Rex channel / server | `my.rex.channel = "preview"` (default `"snapshot"`), `my.rex.server = true` (systemd user service; default off), in that user's or host's `modules` in `flake.nix` |
 
 Flakes only see files git knows about, so `git add` new files before switching.

@@ -11,6 +11,8 @@ let
     "com.mitchellh.ghostty.desktop"
   ] ++ lib.optionals config.my.work [
     "microsoft-edge.desktop"            # installed by intune-setup
+  ] ++ lib.optionals config.my.workTools.enable [
+    "code.desktop"                      # ./work-tools.nix
   ];
   unpin = [
     "snap-store_snap-store.desktop"     # App Center

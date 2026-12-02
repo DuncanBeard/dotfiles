@@ -9,10 +9,11 @@ let
   # gets Nix's Mesa and GTK environment, the programs it starts don't.
   ghostty = cleanChildEnv (config.lib.nixGL.wrap pkgs.ghostty);
   restoreEnv = ''
-    # Ghostty's wrappers set up Nix's Mesa and GTK for Ghostty itself; put back
-    # the environment it was started with (home/lib/clean-child-env.nix).
+    # Nix GUI apps' wrappers (Ghostty, VS Code) set up Nix's Mesa and GTK for
+    # the app itself; put back the environment it was started with
+    # (home/lib/clean-child-env.nix).
     if [ -n "''${__NIXWRAP_ORIG_PATH-}" ]; then
-      . ${ghostty}/libexec/clean-child-env/restore.sh
+      . ${cleanChildEnv.restoreScript}
     fi
   '';
 in

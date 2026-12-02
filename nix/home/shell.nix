@@ -57,6 +57,13 @@ in
       ignoreSpace = true;
     };
 
+    # ~/.zprofile (login shells). The Hermes installer wants ~/.local/bin on
+    # PATH here and appends it if no `PATH=...local/bin` line exists, which
+    # fails on the read-only HM symlink. Guarded so it never duplicates.
+    profileExtra = ''
+      case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+    '';
+
     shellAliases = {
       cz = "chezmoi";
       reload = "source ~/.zshrc";

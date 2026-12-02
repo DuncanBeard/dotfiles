@@ -88,13 +88,18 @@
       # };
 
       # Intune-enrolled Ubuntu laptops: the generic duncanbeard setup plus
-      # `intune-setup` (home/intune.nix). Opt-in per hostname so WSL and
-      # personal boxes never get it.
+      # `intune-setup` (home/intune.nix), the work tools (home/work-tools.nix)
+      # and Lemonade (my.localLLM; both installed by `workstation-setup`).
+      # Opt-in per hostname so WSL and personal boxes never get them.
     } // lib.genAttrs [
       "duncanbeard@ubuntu-thinkpad"
     ] (name: mkHome {
       inherit name; system = "x86_64-linux"; username = "duncanbeard";
-      modules = (users "x86_64-linux").duncanbeard ++ [ { my.intune.enable = true; } ];
+      modules = (users "x86_64-linux").duncanbeard ++ [ {
+        my.intune.enable = true;
+        my.workTools.enable = true;
+        my.localLLM.enable = true;
+      } ];
     });
   in
   {

@@ -1,7 +1,7 @@
 # Linux user config (standalone Home Manager; see mkHome in ../flake.nix).
 { config, lib, pkgs, ... }:
 {
-  imports = [ ./common.nix ./rex.nix ./intune.nix ];
+  imports = [ ./common.nix ./rex.nix ./intune.nix ./work-tools.nix ./workstation-setup.nix ];
 
   options.my.hmConfigName = lib.mkOption {
     type = lib.types.str;
