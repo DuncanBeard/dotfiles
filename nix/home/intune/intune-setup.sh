@@ -7,7 +7,8 @@ usage() {
 Usage: intune-setup [--no-enroll]
 
 Installs Microsoft Edge, Intune Company Portal and smart card support
-(pcscd, libccid), then offers to open Company Portal to enroll this device.
+(pcscd, libccid), sets the password policy Intune's compliance check wants,
+then offers to open Company Portal to enroll this device.
 OpenSC comes from Home Manager (hms), patched for IDPrime badges.
 
   --no-enroll   set everything up but don't open Company Portal
@@ -99,7 +100,39 @@ sudo apt-get update
 sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y \
   microsoft-edge-stable \
   intune-portal \
-  pcscd libccid pcsc-tools
+  pcscd libccid pcsc-tools \
+  libpam-pwquality
+
+# ------------------------------------------------------ password policy
+step "Password policy"
+# Intune's Linux compliance policy wants passwords of 12+ characters with at
+# least one digit, lowercase, uppercase and symbol (a negative credit means "at
+# least that many"). intune-agent checks this by parsing the pam_pwquality.so
+# options in /etc/pam.d/common-password, not /etc/security/pwquality.conf, so
+# they have to be on that line. pam-auth-update owns that file and stops
+# managing it after a hand edit, so swap the stock pwquality profile for ours.
+PWQUALITY="retry=3 minlen=12 dcredit=-1 ucredit=-1 lcredit=-1 ocredit=-1"
+write_root /usr/share/pam-configs/intune-pwquality <<EOF
+Name: Pwquality password strength checking (Intune compliance)
+Default: yes
+Priority: 1024
+Conflicts: pwquality, cracklib
+Password-Type: Primary
+Password:
+    requisite pam_pwquality.so $PWQUALITY
+Password-Initial:
+    requisite pam_pwquality.so $PWQUALITY
+EOF
+sudo pam-auth-update --enable intune-pwquality --disable pwquality
+# pam-auth-update exits 0 even when it leaves a hand-edited file alone.
+grep -qF "pam_pwquality.so $PWQUALITY" /etc/pam.d/common-password \
+  || die "/etc/pam.d/common-password wasn't updated (local edits?); review it, then: sudo pam-auth-update --force"
+info "existing passwords aren't re-checked; the rules apply from the next change"
+# Already enrolled: report the new state now rather than at the next timer run.
+if [ -e "$HOME/.config/intune/registration.toml" ]; then
+  systemctl --user start --no-block intune-agent.service
+  info "started an Intune check-in (journalctl --user -u intune-agent)"
+fi
 
 # ---------------------------------------------------------- smart cards
 step "pcscd"

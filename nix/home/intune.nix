@@ -7,7 +7,8 @@
 #
 # Two halves:
 #  - System (needs root, so not Home Manager): `intune-setup` adds Microsoft's
-#    apt repos and installs Edge, Company Portal, pcscd and the CCID driver.
+#    apt repos and installs Edge, Company Portal, pcscd and the CCID driver,
+#    and sets the PAM password policy Intune's compliance check reads.
 #    Run it once per machine; it's safe to re-run.
 #  - User (here, applied by `hms`): a patched OpenSC (see below), registered
 #    with p11-kit for the broker/Company Portal and with NSS for Edge.

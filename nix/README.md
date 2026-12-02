@@ -174,6 +174,13 @@ Notes, learned the hard way:
   certificate detected".
 - The Ubuntu 26.04 Intune repo is signed with Microsoft's 2025 key; Edge's
   repo still uses the 2015 one. Both are pinned in `home/intune.nix`.
+- **Password compliance**: `intune-agent` reads the `pam_pwquality.so` options
+  in `/etc/pam.d/common-password` (not `pwquality.conf`). Without them the
+  device reports non-compliant ("Enforce a secure password"). `intune-setup`
+  swaps the stock `pwquality` pam-auth-update profile for
+  `/usr/share/pam-configs/intune-pwquality` (12+ characters, at least one
+  digit, lowercase, uppercase and symbol), rather than hand-editing a file
+  pam-auth-update owns.
 - Debugging: the broker logs to `journalctl --user -b | grep identity-broker`.
   For TLS detail, run it with `systemd-run --user -E GNUTLS_DEBUG_LEVEL=3 ...`;
   for card traffic, point `OPENSC_CONF` at a config with `debug = 9`.
