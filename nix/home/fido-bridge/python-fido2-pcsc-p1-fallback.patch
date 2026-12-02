@@ -1,0 +1,25 @@
+--- a/fido2/pcsc.py
++++ b/fido2/pcsc.py
+@@ -66,10 +66,18 @@
+         self._conn = connection
+         self.connect()
+ 
+-        try:  # Probe for CTAP2 by calling GET_INFO
+-            self.call(CTAPHID.CBOR, b"\x04")
+-            self._capabilities |= CAPABILITY.CBOR
+-        except CtapError:
++        # Probe for CTAP2 by calling GET_INFO. Some cards (IDEMIA FIDO badges)
++        # reject NFCCTAP_MSG with P1=0x80 (6A86) but answer it with P1=0x00,
++        # so retry without announcing NFCCTAP_GETRESPONSE support.
++        for self.use_nfcctap_getresponse in (True, False):
++            try:
++                self.call(CTAPHID.CBOR, b"\x04")
++                self._capabilities |= CAPABILITY.CBOR
++                break
++            except CtapError:
++                pass
++        else:
++            self.use_nfcctap_getresponse = True
+             if not self._capabilities:
+                 raise ValueError("Unsupported device")
+ 

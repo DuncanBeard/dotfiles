@@ -8,7 +8,8 @@ Usage: intune-setup [--no-enroll]
 
 Installs Microsoft Edge, Intune Company Portal and smart card support
 (pcscd, libccid), sets the password policy Intune's compliance check wants,
-then offers to open Company Portal to enroll this device.
+sets up /dev/uhid for the passkey bridge, then offers to open Company Portal
+to enroll this device.
 OpenSC comes from Home Manager (hms), patched for IDPrime badges.
 
   --no-enroll   set everything up but don't open Company Portal
@@ -149,6 +150,34 @@ sudo systemctl stop pcscd.service 2>/dev/null || true  # socket restarts it with
 info "readers:"
 if ! opensc-tool -l 2>&1 | sed 's/^/      /' | tee /dev/stderr | grep -q '^      [0-9]'; then
   info "WARNING: pcscd sees no readers; see: journalctl -u pcscd -b"
+fi
+
+# ------------------------------------------------------- passkey bridge
+step "Passkey bridge (/dev/uhid)"
+# fido2-hid-bridge (../fido-bridge.nix) presents FIDO smart cards to Edge as a
+# virtual USB security key, through /dev/uhid. /dev/uhid exists from boot as a
+# static node, but udev only applies rules (and so uaccess) once the module is
+# loaded. uaccess: an ACL for whoever is active on the local seat, like other
+# input devices; it also lets that user create other virtual HID devices.
+write_root /etc/modules-load.d/fido2-hid-bridge.conf <<EOF
+# fido2-hid-bridge (dotfiles nix/home/fido-bridge.nix)
+uhid
+EOF
+write_root /etc/udev/rules.d/70-fido2-hid-bridge.rules <<EOF
+# fido2-hid-bridge (dotfiles nix/home/fido-bridge.nix): virtual FIDO key
+KERNEL=="uhid", SUBSYSTEM=="misc", TAG+="uaccess"
+EOF
+sudo modprobe uhid
+sudo udevadm control --reload
+sudo udevadm trigger --action=change --sysname-match=uhid --subsystem-match=misc
+sudo udevadm settle
+# The bridge's ExecCondition (test -w /dev/uhid) skipped it until now.
+if [ ! -w /dev/uhid ]; then
+  info "WARNING: /dev/uhid isn't writable (not on the local seat, e.g. SSH?); log in at the machine and re-run"
+elif systemctl --user restart fido2-hid-bridge.service; then
+  info "fido2-hid-bridge running"
+else
+  info "WARNING: fido2-hid-bridge didn't start; see: journalctl --user -u fido2-hid-bridge"
 fi
 
 # ------------------------------------------------------------- enroll

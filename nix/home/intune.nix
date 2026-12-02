@@ -8,10 +8,13 @@
 # Two halves:
 #  - System (needs root, so not Home Manager): `intune-setup` adds Microsoft's
 #    apt repos and installs Edge, Company Portal, pcscd and the CCID driver,
-#    and sets the PAM password policy Intune's compliance check reads.
+#    sets the PAM password policy Intune's compliance check reads, and gives
+#    the logged-in user /dev/uhid for the passkey bridge.
 #    Run it once per machine; it's safe to re-run.
 #  - User (here, applied by `hms`): a patched OpenSC (see below), registered
-#    with p11-kit for the broker/Company Portal and with NSS for Edge.
+#    with p11-kit for the broker/Company Portal and with NSS for Edge; and
+#    fido2-hid-bridge (./fido-bridge.nix), so Edge can use passkeys on FIDO
+#    smart cards.
 #
 # New machine: hms, intune-setup, reboot, then open Company Portal and sign in
 # with the badge.
@@ -64,6 +67,8 @@ let
   };
 in
 {
+  imports = [ ./fido-bridge.nix ];
+
   options.my.intune.enable = lib.mkEnableOption ''
     Intune enrollment tooling (Edge, Company Portal, smart card sign-in) via
     the `intune-setup` command. Ubuntu desktops only; set per host in flake.nix'';

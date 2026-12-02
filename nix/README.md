@@ -17,7 +17,8 @@ home/lib/clean-child-env.nix  keeps Ghostty's Nix wrapper environment out of the
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
-home/intune.nix    `my.intune.enable`: `intune-setup`, patched OpenSC for badge sign-in (see below)
+home/intune.nix    `my.intune.enable`: `intune-setup`, patched OpenSC for badge sign-in, passkey bridge (see below)
+home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart cards (part of intune.nix)
 bootstrap.sh       new-machine setup (see below)
 ```
 
@@ -152,7 +153,7 @@ list, then:
 
 ```sh
 ~/.dotfiles/nix/bootstrap.sh   # or hms, if Nix is already set up
-intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pcscd
+intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pcscd, /dev/uhid
 # reboot, then open Company Portal from the app menu and sign in with the badge
 ```
 
@@ -181,6 +182,19 @@ Notes, learned the hard way:
   `/usr/share/pam-configs/intune-pwquality` (12+ characters, at least one
   digit, lowercase, uppercase and symbol), rather than hand-editing a file
   pam-auth-update owns.
+- **Passkeys on FIDO smart cards** (e.g. the IDEMIA badge): Edge, like every
+  Linux browser, only talks to security keys over USB HID, and a card in a
+  reader is PC/SC. `home/fido-bridge.nix` runs
+  [fido2-hid-bridge](https://github.com/BryanJacobs/fido2-hid-bridge) as a
+  user service: a virtual USB FIDO key (`/dev/uhid`) relaying to the first
+  card with a FIDO applet, so pick "Security key" in Edge. `intune-setup`
+  loads `uhid` and gives the seat user `/dev/uhid`; systemd's `60-fido-id`
+  rules already give the virtual `/dev/hidraw*` to the seat user.
+  `python-fido2` is patched because the IDEMIA card rejects its CTAP2 probe
+  (`NFCCTAP_MSG` with P1=0x80, `6A86`). Web sign-ins only: Company Portal's
+  sign-in window has no WebAuthn, so enrollment still uses the badge
+  certificate. Check with `fido2-token -L` (libfido2); debug with
+  `systemctl --user stop fido2-hid-bridge; fido2-hid-bridge --debug`.
 - Debugging: the broker logs to `journalctl --user -b | grep identity-broker`.
   For TLS detail, run it with `systemd-run --user -E GNUTLS_DEBUG_LEVEL=3 ...`;
   for card traffic, point `OPENSC_CONF` at a config with `debug = 9`.
