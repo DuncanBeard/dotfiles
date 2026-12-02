@@ -13,6 +13,7 @@ home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on 
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
 home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; work logins on x86_64)
+home/lib/clean-child-env.nix  keeps Ghostty's Nix wrapper environment out of the programs it starts
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
@@ -131,6 +132,17 @@ which GNOME Terminal and Ptyxis fall back to for the prompt's icons. After
 the first `hms` with it, log out and back in so the app menu shows Ghostty
 and open terminals pick up the fonts.
 
+Ghostty's wrappers (nixGL's Mesa, nixpkgs' GTK setup) export variables such
+as `LD_LIBRARY_PATH` and `GDK_PIXBUF_MODULE_FILE` that distro programs break
+on: Ubuntu's WebKit aborts, snap Firefox can't load images.
+`home/lib/clean-child-env.nix` adds an outer wrapper that saves the original
+values, and the top of `.zshenv`/`.bashrc` restores them, so programs run
+from Ghostty see the session's environment. The variable list is read from
+the wrappers at build time. To check from a Ghostty shell:
+`env | grep -E 'LD_LIBRARY_PATH|GDK_PIXBUF|__NIXWRAP'` should print nothing.
+Ghostty windows opened before the change keep the old environment until
+Ghostty restarts.
+
 ### Intune enrollment
 
 Only hosts listed by name in `flake.nix` (`duncanbeard@ubuntu-thinkpad`, ...)
@@ -151,9 +163,11 @@ Notes, learned the hard way:
   sign-in loops back to the start after the PIN. `hms` registers the patched
   build with p11-kit (`~/.config/pkcs11/modules/`, used by Company Portal) and
   NSS (`~/.pki/nssdb`, used by Edge). Ubuntu's own `opensc` isn't needed.
-- **Start Company Portal from the app menu**, not from Ghostty. Ghostty's
-  nixGL wrapper exports Nix's Mesa (`LD_LIBRARY_PATH`, `__EGL_*`) to child
-  processes, and the distro's WebKit aborts on it.
+- **Ghostty used to leak Nix's Mesa** (`LD_LIBRARY_PATH`, `__EGL_*`) into
+  everything it started, and the distro's WebKit aborts on it, so Company
+  Portal crashed when started from a terminal. Fixed by
+  `home/lib/clean-child-env.nix` (see above); `intune-setup` still launches it
+  with `systemd-run --user` to be safe.
 - `intune-setup` replays udev "add" for card readers, because `libccid`'s rule
   only fixes permissions on plug-in. Without that, `pcscd` can't open readers
   that were already connected (or built in), and Company Portal says "no

@@ -12,8 +12,8 @@
 #  - User (here, applied by `hms`): a patched OpenSC (see below), registered
 #    with p11-kit for the broker/Company Portal and with NSS for Edge.
 #
-# New machine: hms, intune-setup, reboot, then open Company Portal from the app
-# menu (not a terminal; see intune/intune-setup.sh) and sign in with the card.
+# New machine: hms, intune-setup, reboot, then open Company Portal and sign in
+# with the badge.
 { config, lib, pkgs, ... }:
 let
   cfg = config.my.intune;

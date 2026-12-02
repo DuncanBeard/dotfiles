@@ -1,7 +1,21 @@
 # Linux machines with a screen: Ghostty, Nerd Fonts, and graphics drivers for
 # Nix-built GUI apps. Added in ../flake.nix (work logins on x86_64, i.e. the
 # Ubuntu desktop) and by ./steamdeck.nix.
-{ config, nixgl, pkgs, ... }:
+{ config, lib, nixgl, pkgs, ... }:
+let
+  cleanChildEnv = import ./lib/clean-child-env.nix { inherit lib pkgs; };
+
+  # nixGL, then cleanChildEnv outside it (./lib/clean-child-env.nix): Ghostty
+  # gets Nix's Mesa and GTK environment, the programs it starts don't.
+  ghostty = cleanChildEnv (config.lib.nixGL.wrap pkgs.ghostty);
+  restoreEnv = ''
+    # Ghostty's wrappers set up Nix's Mesa and GTK for Ghostty itself; put back
+    # the environment it was started with (home/lib/clean-child-env.nix).
+    if [ -n "''${__NIXWRAP_ORIG_PATH-}" ]; then
+      . ${ghostty}/libexec/clean-child-env/restore.sh
+    fi
+  '';
+in
 {
   # Ghostty from nixpkgs. The app menu picks it up after logging out and in.
   imports = [ ./ghostty.nix ];
@@ -13,7 +27,16 @@
   # Mesa covers Intel and AMD GPUs. NVIDIA's proprietary driver would need
   # nixGL's "nvidia" wrapper, which only builds with --impure.
   targets.genericLinux.nixGL.packages = nixgl.packages;
-  programs.ghostty.package = config.lib.nixGL.wrap pkgs.ghostty;
+  programs.ghostty.package = ghostty;
+
+  # Restore first thing in every shell Ghostty starts, so nothing run from it
+  # inherits LD_LIBRARY_PATH and friends: Ubuntu's WebKit aborts on Nix's Mesa
+  # (Company Portal's sign-in), snap Firefox can't find its image loaders.
+  # zsh: the top of .zshenv, ahead of hm-session-vars. bash: the top of
+  # .bashrc (login bash reads .profile first, but hm-session-vars only runs
+  # once per session anyway).
+  home.file."./.zshenv".text = lib.mkBefore restoreEnv;
+  programs.bash.bashrcExtra = lib.mkBefore restoreEnv;
 
   # Fonts from home.packages, registered with fontconfig. The distro's
   # fontconfig reads them too (via ~/.config/fontconfig/conf.d), so the
