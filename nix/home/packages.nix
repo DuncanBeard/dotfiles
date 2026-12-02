@@ -28,6 +28,7 @@ let
     sshpass  # macOS: Homebrew (Hermes)
     uv       # macOS: self-updating install in ~/.local/bin
     vim      # macOS: system-wide, ../darwin.nix
+    wl-clipboard  # wl-copy/wl-paste: clipboard for pi's copy on Wayland
   ];
 
   # Dev boxes: set `my.workstation = true` for the host in flake.nix.
