@@ -4,7 +4,8 @@
 #
 # Empty for now: work machines get exactly the personal setup apart from the
 # git email. Work laptops' tools (az, kubectl, VS Code, ...) are in
-# ./work-tools.nix, behind their own per-host flag. Add divergences for every
+# ./work-tools.nix, behind their own per-host flag; Agency (every work
+# login) is in ./agency.nix. Add divergences for every
 # work login below, e.g.
 #   programs.git.settings.credential.helper = "...";
 { config, lib, pkgs, ... }:

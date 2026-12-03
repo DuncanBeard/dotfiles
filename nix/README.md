@@ -29,6 +29,7 @@ home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart c
 home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, .NET, PowerShell, Docker CLI, VS Code, Remmina, Git Credential Manager (see below)
 home/workstation-setup.nix  `workstation-setup` (sudo): Docker daemon for work-tools; Lemonade Server for `my.localLLM.enable`
 home/workstation-setup/  the script, and the Lemonade PPA's pinned signing key
+home/agency.nix    `my.work` or `my.workTools.enable`: Agency on PATH, installed on `hms` if missing (`agency-install`; see below)
 bootstrap.sh       new-machine setup (see below)
 ```
 
@@ -295,6 +296,24 @@ workstation-setup   # sudo: docker.io + docker group; Lemonade from its PPA
   `workstation-setup` installed: `sudo apt purge docker.io` /
   `sudo apt purge lemonade-server`, then delete
   `/etc/apt/{sources.list.d/lemonade.sources,preferences.d/lemonade,keyrings/lemonade.gpg}`.
+
+### Agency
+
+On for every work login (`my.work`, WSL included) and the `my.workTools.enable`
+laptops (`home/agency.nix`, Linux only). It isn't in Nix: Microsoft's
+installer puts it in `~/.config/agency/<version>` and updates it itself. Home
+Manager puts `~/.config/agency/CurrentVersion` on PATH and, if `agency` is
+missing, runs `agency-install` during `hms`. That's the same as
+`curl -sSfL https://aka.ms/InstallTool.sh | sh -s agency`, but without the
+`.zshrc` edit (read-only here). A failed install only warns; run
+`agency-install` again later. Uninstall: `rm -rf ~/.config/agency`.
+
+WSL with Global Secure Access on: `aka.ms` and the installer's config service
+(`ecs.office.com`, `config.edge.skype.com`) resolve to `6.6.x.x` addresses
+that only Windows can reach, so the install times out ("ECS client
+initialization timed out"). Workaround: temporary `/etc/hosts` entries with
+those hosts' public addresses (look them up again, they change), removed once
+Agency is installed.
 
 ## Day to day
 
