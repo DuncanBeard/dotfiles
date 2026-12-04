@@ -30,6 +30,12 @@ in
   targets.genericLinux.nixGL.packages = nixgl.packages;
   programs.ghostty.package = ghostty;
 
+  # Plain Ctrl+V pastes too, as in other Linux apps. Unbound, Ghostty sends ^V,
+  # which the shell reads as quoted-insert: it silently waits, then inserts the
+  # next paste's ESC[200~ start marker as text, so the paste lands with
+  # ^[[200~ / ~ junk around it. Costs the shell's Ctrl+V (quoted-insert).
+  programs.ghostty.settings.keybind = [ "ctrl+v=paste_from_clipboard" ];
+
   # Restore first thing in every shell Ghostty starts, so nothing run from it
   # inherits LD_LIBRARY_PATH and friends: Ubuntu's WebKit aborts on Nix's Mesa
   # (Company Portal's sign-in), snap Firefox can't find its image loaders.
