@@ -24,6 +24,7 @@ let
     watch
     wget
   ] ++ lib.optionals isLinux [
+    herdr    # macOS: system-wide, ../darwin.nix
     neovim   # macOS: system-wide, ../darwin.nix
     sshpass  # macOS: Homebrew (Hermes)
     uv       # macOS: self-updating install in ~/.local/bin
