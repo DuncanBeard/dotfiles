@@ -1,6 +1,7 @@
-# Work tools for Ubuntu work laptops: Azure, Kubernetes, .NET (with the Azure
-# Artifacts NuGet credential provider), PowerShell,
-# Docker, VS Code, Remote Desktop and Git Credential Manager (Azure Repos).
+# Work tools for Ubuntu work laptops: Azure, Kubernetes, devenv (per-repo
+# .NET SDKs; the Azure Artifacts NuGet credential provider stays here),
+# PowerShell, Docker, VS Code, Remote Desktop and Git Credential Manager
+# (Azure Repos).
 #
 # Gate: `my.workTools.enable`, set per host in ../flake.nix. Separate from
 # `my.work` (git email, every work login incl. WSL and containers) and from
@@ -27,8 +28,6 @@ let
   # extensions' processes don't inherit that environment.
   vscode = cleanChildEnv (config.lib.nixGL.wrap pkgs.vscode);
 
-  dotnet = pkgs.dotnet-sdk_10;
-
   # Git Credential Manager, opening Entra sign-in in Edge (Intune-registered,
   # so Conditional Access passes) rather than the default browser. GCM opens
   # it with the first `xdg-open` on its PATH; nixpkgs' wrapper also turns the
@@ -53,7 +52,7 @@ let
 in
 {
   options.my.workTools.enable = lib.mkEnableOption ''
-    work tools: az, bicep, kubectl/k9s/kubelogin/helm, .NET, PowerShell,
+    work tools: az, bicep, kubectl/k9s/kubelogin/helm, devenv, PowerShell,
     Docker client, VS Code, Remmina. Ubuntu desktops; set per host in flake.nix'';
 
   config = lib.mkIf config.my.workTools.enable {
@@ -78,8 +77,10 @@ in
       k9s
       kubernetes-helm
 
-      # .NET and PowerShell
-      dotnet
+      # .NET SDKs come per repo from its devenv.nix (`devenv shell`, or the
+      # zsh hook below). The credential provider stays here: it serves every
+      # Azure DevOps feed and runs on whichever dotnet starts the restore.
+      devenv
       powershell
       # NuGet auth for Azure DevOps feeds; found via NUGET_PLUGIN_PATHS below.
       azure-artifacts-credprovider
@@ -98,22 +99,17 @@ in
     ];
 
     home.sessionVariables = {
-      # Through the profile, not the store path, so it stays valid across
-      # `hms` without logging out. Apphosts (`dotnet publish` output, global
-      # tools) find the runtime with it.
-      DOTNET_ROOT = "${config.home.profileDirectory}/share/dotnet";
       # Azure Artifacts Credential Provider for `dotnet restore` (sign in once
       # with `dotnet restore --interactive`). The DLL, not bin/'s wrapper:
       # NuGet on .NET only runs plugins as `dotnet <dll>`. Through the
-      # profile, like DOTNET_ROOT. Replaces ~/.nuget/plugins, which NuGet
-      # skips while this is set.
+      # profile, not the store path, so it stays valid across `hms` without
+      # logging out. Replaces ~/.nuget/plugins, which NuGet skips while this
+      # is set.
       NUGET_PLUGIN_PATHS = "${config.home.profileDirectory}/lib/azure-artifacts-credprovider/CredentialProvider.Microsoft.dll";
       # az uses Nix's bicep instead of downloading its own to ~/.azure/bin
       # (az config bicep.use_binary_from_path, as an environment variable).
       AZURE_BICEP_USE_BINARY_FROM_PATH = "true";
     };
-    # `dotnet tool install -g`
-    home.sessionPath = [ "$HOME/.dotnet/tools" ];
 
     # Git Credential Manager for Azure Repos (dev.azure.com and the legacy
     # *.visualstudio.com hosts, e.g. msazure). Entra sign-in in Edge (see
@@ -136,6 +132,9 @@ in
     programs.zsh.oh-my-zsh.plugins = [ "kubectl" ];
     programs.zsh.initContent = ''
       compdef kubecolor=kubectl
+      # cd into a repo with a devenv.nix (after `devenv allow`) opens its
+      # `devenv shell`; cd out of it to leave.
+      eval "$(${pkgs.devenv}/bin/devenv hook zsh)"
     '';
   };
 }
