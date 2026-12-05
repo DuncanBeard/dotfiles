@@ -26,6 +26,7 @@ home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
 home/intune.nix    `my.intune.enable`: `intune-setup`, fixed OpenSC for badge sign-in, passkey bridge (see below)
 home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart cards (part of intune.nix)
+home/work.nix      `my.work` (every work login): the GitHub work (EMU) account for git (see below)
 home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, devenv, PowerShell, Docker CLI, VS Code, Remmina, Git Credential Manager (see below)
 home/workstation-setup.nix  `workstation-setup` (sudo): Docker daemon for work-tools; Lemonade Server for `my.localLLM.enable`; RAPL energy-counter access for `my.energyCounters.enable`
 home/workstation-setup/  the script, and the Lemonade PPA's pinned signing key
@@ -328,6 +329,24 @@ that only Windows can reach, so the install times out ("ECS client
 initialization timed out"). Workaround: temporary `/etc/hosts` entries with
 those hosts' public addresses (look them up again, they change), removed once
 Agency is installed.
+
+### GitHub work account
+
+`duncanbeard_microsoft` is an Enterprise Managed User: its repos 404 for the
+personal account, which stays gh's active account (and so git's) for the rest
+of github.com. On every work login (`my.work`, `home/work.nix`), git gets the
+work account's token from gh for `https://github.com/duncanbeard_microsoft/...`,
+whichever account is active. Sign it in to gh once per machine, then make the
+personal account active again:
+
+```sh
+gh auth login --hostname github.com --git-protocol https --web   # authorize as duncanbeard_microsoft
+gh auth switch --hostname github.com --user DuncanBeard
+```
+
+If the browser is signed in to github.com as `DuncanBeard`, switch accounts
+there before authorizing, or gh signs the personal account in again. The
+enterprise's orgs go in `emu.owners` in `home/work.nix`.
 
 ## Day to day
 
