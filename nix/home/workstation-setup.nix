@@ -1,5 +1,6 @@
-# `workstation-setup`: the root half of ./work-tools.nix (Docker daemon) and
-# of my.localLLM (Lemonade Server), for Ubuntu. Like `intune-setup`
+# `workstation-setup`: the root half of ./work-tools.nix (Docker daemon), of
+# my.localLLM (Lemonade Server) and of my.energyCounters (RAPL access), for
+# Ubuntu. Like `intune-setup`
 # (./intune.nix): Home Manager installs the command, you run it once per
 # machine (sudo), and re-running is safe. Installed when either flag is on;
 # each flag adds its own steps.
@@ -7,6 +8,7 @@
 let
   docker = config.my.workTools.enable;
   lemonade = config.my.localLLM.enable;
+  rapl = config.my.energyCounters.enable;
 
   # Lemonade's Launchpad PPA key, pinned in this repo rather than fetched from
   # a keyserver at setup time. The build fails if the file holds anything but
@@ -28,8 +30,9 @@ let
     # the distro's.
     runtimeInputs = [ pkgs.jq ];
     text = builtins.replaceStrings
-      [ "@docker@" "@lemonade@" "@lemonadeKey@" ]
-      [ (if docker then "1" else "0") (if lemonade then "1" else "0") "${lemonadeKey}" ]
+      [ "@docker@" "@lemonade@" "@rapl@" "@lemonadeKey@" ]
+      [ (if docker then "1" else "0") (if lemonade then "1" else "0")
+        (if rapl then "1" else "0") "${lemonadeKey}" ]
       (builtins.readFile ./workstation-setup/workstation-setup.sh);
   };
 in
@@ -38,7 +41,13 @@ in
     local LLMs: Lemonade Server (http://localhost:13305), installed from its
     PPA by `workstation-setup`. Ubuntu only; set per host in flake.nix'';
 
-  config = lib.mkIf (docker || lemonade) {
+  options.my.energyCounters.enable = lib.mkEnableOption ''
+    read access to the CPU's RAPL energy counters (powercap energy_uj) for
+    the `rapl` group, set up by `workstation-setup`: for power/energy
+    benchmarking without root. Root-only by default because of PLATYPUS
+    (CVE-2020-8694/8695). Ubuntu only; set per host in flake.nix'';
+
+  config = lib.mkIf (docker || lemonade || rapl) {
     home.packages = [ workstation-setup ];
   };
 }

@@ -88,8 +88,9 @@
       # };
 
       # Intune-enrolled Ubuntu laptops: the generic duncanbeard setup plus
-      # `intune-setup` (home/intune.nix), the work tools (home/work-tools.nix)
-      # and Lemonade (my.localLLM; both installed by `workstation-setup`).
+      # `intune-setup` (home/intune.nix), the work tools (home/work-tools.nix),
+      # Lemonade (my.localLLM) and RAPL energy-counter access
+      # (my.energyCounters; both installed by `workstation-setup`).
       # Opt-in per hostname so WSL and personal boxes never get them.
     } // lib.genAttrs [
       "duncanbeard@ubuntu-thinkpad"
@@ -99,6 +100,7 @@
         my.intune.enable = true;
         my.workTools.enable = true;
         my.localLLM.enable = true;
+        my.energyCounters.enable = true;
       } ];
     });
   in

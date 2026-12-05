@@ -1,11 +1,14 @@
-# workstation-setup: the root half of my.workTools and my.localLLM on Ubuntu.
-# Installed by ../workstation-setup.nix, which substitutes @docker@ and
-# @lemonade@ (1 or 0, from those flags) and @lemonadeKey@ (a Nix store path).
+# workstation-setup: the root half of my.workTools, my.localLLM and
+# my.energyCounters on Ubuntu.
+# Installed by ../workstation-setup.nix, which substitutes @docker@,
+# @lemonade@ and @rapl@ (1 or 0, from those flags) and @lemonadeKey@ (a Nix
+# store path).
 # Idempotent: re-running only fills in what's missing. Turning a flag off
 # later doesn't uninstall anything; see the README for how.
 
 DOCKER="@docker@"      # my.workTools.enable
 LEMONADE="@lemonade@"  # my.localLLM.enable
+RAPL="@rapl@"          # my.energyCounters.enable
 
 usage() {
   cat <<EOF
@@ -15,6 +18,7 @@ Installs the system parts of this machine's work tools (sudo):
 EOF
   [ "$DOCKER" = 1 ] && echo "  - Docker daemon (Ubuntu's docker.io) and the docker group"
   [ "$LEMONADE" = 1 ] && echo "  - Lemonade Server (local LLMs) from ppa:lemonade-team/stable"
+  [ "$RAPL" = 1 ] && echo "  - read access to the CPU's RAPL energy counters for the rapl group"
   cat <<EOF
 The CLIs (docker, az, kubectl, ...) come from Home Manager (hms).
 EOF
@@ -122,6 +126,42 @@ EOF
   fi
   sudo systemctl enable --now lemond.service
   info "Lemonade: http://localhost:13305 (journalctl -u lemond)"
+fi
+
+# ------------------------------------------------------ energy counters
+if [ "$RAPL" = 1 ]; then
+  step "CPU energy counters (RAPL) for the rapl group"
+  # energy_uj is root-only (0400) since Linux 5.10, against PLATYPUS
+  # (CVE-2020-8694/8695): fine-grained energy readings can leak secrets being
+  # processed elsewhere on the CPU. Open it to one group rather than everyone.
+  # sysfs permissions don't survive a reboot or a driver reload, so a udev
+  # rule reapplies them whenever a powercap zone appears.
+  if ! getent group rapl >/dev/null; then
+    sudo groupadd --system rapl
+    info "created the rapl group"
+  fi
+  write_root /etc/udev/rules.d/70-rapl-energy.rules <<'EOF'
+# Installed by workstation-setup (dotfiles, my.energyCounters.enable): let the
+# rapl group read the CPU's RAPL energy counters. See workstation-setup.sh.
+SUBSYSTEM=="powercap", KERNEL=="intel-rapl*:*", ACTION=="add|change", \
+  RUN+="/usr/bin/chgrp rapl /sys%p/energy_uj", RUN+="/usr/bin/chmod 0440 /sys%p/energy_uj"
+EOF
+  sudo udevadm control --reload
+  sudo udevadm trigger --subsystem-match=powercap --action=change
+  sudo udevadm settle
+  found=0
+  for f in /sys/class/powercap/intel-rapl*:*/energy_uj; do
+    [ -e "$f" ] || continue
+    found=1
+    info "$(stat -c '%A %U:%G' "$f") $f"
+  done
+  [ "$found" = 1 ] || info "no RAPL zones on this machine (powercap driver not loaded?)"
+  if id -nG "$USER" | tr ' ' '\n' | grep -qx rapl; then
+    info "$USER is already in the rapl group"
+  else
+    sudo usermod -aG rapl "$USER"
+    info "added $USER to the rapl group: log out and back in (or run 'newgrp rapl')"
+  fi
 fi
 
 step "Done"

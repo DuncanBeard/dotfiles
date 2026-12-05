@@ -27,7 +27,7 @@ home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `
 home/intune.nix    `my.intune.enable`: `intune-setup`, fixed OpenSC for badge sign-in, passkey bridge (see below)
 home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart cards (part of intune.nix)
 home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, .NET, PowerShell, Docker CLI, VS Code, Remmina, Git Credential Manager (see below)
-home/workstation-setup.nix  `workstation-setup` (sudo): Docker daemon for work-tools; Lemonade Server for `my.localLLM.enable`
+home/workstation-setup.nix  `workstation-setup` (sudo): Docker daemon for work-tools; Lemonade Server for `my.localLLM.enable`; RAPL energy-counter access for `my.energyCounters.enable`
 home/workstation-setup/  the script, and the Lemonade PPA's pinned signing key
 home/agency.nix    `my.work` or `my.workTools.enable`: Agency on PATH, installed on `hms` if missing (`agency-install`; see below)
 bootstrap.sh       new-machine setup (see below)
@@ -267,13 +267,15 @@ Two more per-host flags, both on for the Intune laptops in `flake.nix`:
   (whatever the default browser) and tokens in GNOME Keyring; gh stays the
   github.com helper.
 - `my.localLLM.enable` (`home/workstation-setup.nix`): Lemonade Server.
+- `my.energyCounters.enable` (`home/workstation-setup.nix`): lets the `rapl`
+  group read the CPU's RAPL energy counters, for power benchmarking.
 
-Both have a root half in `workstation-setup` (run once, safe to re-run):
+All have a root half in `workstation-setup` (run once, safe to re-run):
 
 ```sh
 hms
-workstation-setup   # sudo: docker.io + docker group; Lemonade from its PPA
-# log out and back in for the docker group
+workstation-setup   # sudo: docker.io + docker group; Lemonade from its PPA; rapl group + udev rule
+# log out and back in for the docker and rapl groups
 ```
 
 - **Docker**: the daemon is Ubuntu's `docker.io` (it needs root, so it can't
@@ -288,6 +290,14 @@ workstation-setup   # sudo: docker.io + docker group; Lemonade from its PPA
   its UDP discovery broadcast. No NPU here: Lemonade's NPU backends need XDNA2
   (Strix and later), and this ThinkPad's Phoenix is XDNA1, so models run on
   the iGPU (Vulkan) or the CPU.
+- **Energy counters**: Linux makes the RAPL counters
+  (`/sys/class/powercap/intel-rapl*/energy_uj`) root-only, because
+  fine-grained energy readings let a process infer secrets being processed
+  elsewhere on the CPU (PLATYPUS, CVE-2020-8694/8695; AMD Zen too).
+  `workstation-setup` opens them to a `rapl` system group rather than to
+  everyone, via `/etc/udev/rules.d/70-rapl-energy.rules` (sysfs permissions
+  reset on reboot, so a udev rule reapplies them). Membership is the
+  trade-off: anything running as you can read them.
 - **Not available on Linux**: the Windows App (Remote Desktop; use Remmina,
   or https://windows.cloud.microsoft in Edge for Cloud PCs and AVD) and a
   Teams client (use the web app in Edge and install it as an app;
@@ -295,7 +305,9 @@ workstation-setup   # sudo: docker.io + docker group; Lemonade from its PPA
 - Turning a flag off removes the Nix half on the next `hms`, but not what
   `workstation-setup` installed: `sudo apt purge docker.io` /
   `sudo apt purge lemonade-server`, then delete
-  `/etc/apt/{sources.list.d/lemonade.sources,preferences.d/lemonade,keyrings/lemonade.gpg}`.
+  `/etc/apt/{sources.list.d/lemonade.sources,preferences.d/lemonade,keyrings/lemonade.gpg}`;
+  for the energy counters, `sudo rm /etc/udev/rules.d/70-rapl-energy.rules`,
+  `sudo gpasswd -d $USER rapl` and reboot.
 
 ### Agency
 
