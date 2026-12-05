@@ -88,7 +88,14 @@
     eval "$(/opt/homebrew/bin/brew shellenv)"
   '';
 
+  # Order 1050: after ./shell.nix puts ~/.local/bin on PATH and oh-my-zsh's
+  # compinit defines compdef.
   programs.zsh.initContent = lib.mkOrder 1050 ''
+    # Rex completion. Linux's is built from Nix's rex (./rex.nix); here the Rex
+    # app links ~/.local/bin/rex into its self-updating server bundle, so
+    # generate it from that rex, which keeps it in step with updates.
+    if (( $+commands[rex] )); then eval "$(rex completion zsh)"; fi
+
     # Added by LM Studio CLI (lms)
     export PATH="$PATH:$HOME/.lmstudio/bin"
 

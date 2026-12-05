@@ -15,7 +15,7 @@ home/common.nix    every machine: git, tmux, tealdeer, ssh, first-switch takeove
 home/shell.nix     zsh (oh-my-zsh + oh-my-posh), bash, readline, nvm
 home/bash/prompt.sh  bash prompt, history, nvm (plain shell, no Nix escaping)
 home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on for the Mac)
-home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, mac aliases
+home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, Rex config and zsh completion, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
 home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; Ubuntu desktops via ubuntu-desktop.nix)
 home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, dock pins, Edge as default browser at work (work logins on x86_64)
