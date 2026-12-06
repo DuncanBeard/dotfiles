@@ -190,13 +190,15 @@ Ghostty restarts.
 
 ### Intune enrollment
 
-Only hosts listed by name in `flake.nix` (`duncanbeard@ubuntu-thinkpad`, ...)
-set `my.intune.enable`. WSL and other `duncanbeard` logins use the generic
-config and never get it. To add a laptop, add `duncanbeard@<hostname>` to that
-list, then:
+Only the `duncanbeard@*ubuntu*` config in `flake.nix` sets `my.intune.enable`:
+`bootstrap.sh` picks it for the `duncanbeard` login on any x86_64 host with
+`ubuntu` in its hostname (`ubuntu-thinkpad`, `zbook-ubuntu`, ...). Other
+`duncanbeard` logins (WSL takes the Windows hostname) use the generic config
+and never get it. To add a laptop, give it a hostname containing `ubuntu`,
+then:
 
 ```sh
-~/.dotfiles/nix/bootstrap.sh   # or hms, if Nix is already set up
+~/.dotfiles/nix/bootstrap.sh   # even if Nix is set up: hms keeps the config it was set up with
 intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pcscd, /dev/uhid
 # reboot, then open Company Portal from the app menu and sign in with the badge
 ```
@@ -355,7 +357,7 @@ enterprise's orgs go in `emu.owners` in `home/work.nix`.
 | Apply | `hms` (alias: darwin-rebuild on macOS, home-manager on Linux) |
 | Update pins | `nix flake update --flake ~/.dotfiles/nix`, then commit `flake.lock` |
 | Roll back | `sudo darwin-rebuild --rollback` / `home-manager switch --rollback` |
-| Add a Linux host | add it to `hosts` in `flake.nix` (`my.workstation = true` for dev tools; `my.workTools.enable` / `my.localLLM.enable` for a work laptop; `./home/ubuntu-desktop.nix` in `modules` for an Ubuntu desktop, `./home/linux-desktop.nix` for just Ghostty and fonts) |
+| Add a Linux host | add it to `hosts` in `flake.nix` (the name can be a glob, like the Intune laptops' `duncanbeard@*ubuntu*`; `my.workstation = true` for dev tools; `my.workTools.enable` / `my.localLLM.enable` for a work laptop; `./home/ubuntu-desktop.nix` in `modules` for an Ubuntu desktop, `./home/linux-desktop.nix` for just Ghostty and fonts) |
 | Rex channel / server | `my.rex.channel = "preview"` (default `"snapshot"`), `my.rex.server = true` (systemd user service; default off), in that user's or host's `modules` in `flake.nix` |
 
 Flakes only see files git knows about, so `git add` new files before switching.

@@ -68,7 +68,7 @@ else
             rev = "v${version}";
             hash = "sha256-Fqz68bZvh1KgckOINmPewjRu/JeRp/cHvHUjKD8ZkxM=";
           };
-          # `nix build .#homeConfigurations."duncanbeard@ubuntu-thinkpad".pkgs.azure-artifacts-credprovider.fetch-deps`,
+          # `nix build '.#homeConfigurations."duncanbeard@*ubuntu*".pkgs.azure-artifacts-credprovider.fetch-deps'`,
           # then run the result with this file's path.
           nugetDeps = ./deps.json;
         }

@@ -32,8 +32,9 @@
       };
     };
 
-    home.shellAliases.hms =
-      "home-manager switch --flake ${config.my.repoPath}/nix#${config.my.hmConfigName}";
+    # Quoted: the config name can be a glob pattern (hosts in ../flake.nix).
+    home.shellAliases.hms = "home-manager switch --flake "
+      + lib.escapeShellArg "${config.my.repoPath}/nix#${config.my.hmConfigName}";
 
     # Small disks (Pis): collect old generations and garbage weekly.
     nix.gc = {

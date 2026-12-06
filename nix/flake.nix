@@ -65,7 +65,8 @@
     };
 
     # Generic configs: "duncan@x86_64-linux", "root@aarch64-linux", etc.
-    # bootstrap.sh falls back to these when there's no "user@hostname" entry.
+    # bootstrap.sh falls back to these when no "user@hostname" entry (or
+    # pattern, see hosts) matches.
     # They're lean (no workstation packages), which suits servers and Pis.
     # root covers containers/LXC, where Nix runs without a daemon as root.
     generic = lib.listToAttrs (lib.concatMap (system:
@@ -76,6 +77,9 @@
     ) [ "x86_64-linux" "aarch64-linux" ]);
 
     # Named hosts win over the generic configs (bootstrap.sh tries these first).
+    # A name can be a glob pattern ("duncanbeard@*ubuntu*"): bootstrap.sh picks
+    # it for a matching user@hostname with no exact entry, if it's for that
+    # machine's system. `hms` then keeps using it.
     hosts = {
       # Steam Deck: SteamOS's default user and hostname.
       "deck@steamdeck" = mkHome {
@@ -87,13 +91,15 @@
       #   modules = [ { my.workstation = true; my.rex.server = true; } ];
       # };
 
-      # Intune-enrolled Ubuntu laptops: the generic duncanbeard setup plus
-      # `intune-setup` (home/intune.nix), the work tools (home/work-tools.nix),
-      # Lemonade (my.localLLM) and RAPL energy-counter access
-      # (my.energyCounters; both installed by `workstation-setup`).
-      # Opt-in per hostname so WSL and personal boxes never get them.
+      # Intune-enrolled Ubuntu laptops: the duncanbeard login on any host with
+      # "ubuntu" in its name (ubuntu-thinkpad, zbook-ubuntu, ...). The generic
+      # duncanbeard setup plus `intune-setup` (home/intune.nix), the work tools
+      # (home/work-tools.nix), Lemonade (my.localLLM) and RAPL energy-counter
+      # access (my.energyCounters; both installed by `workstation-setup`).
+      # Matched on the hostname, so WSL (which takes Windows' hostname) and
+      # personal boxes don't get them.
     } // lib.genAttrs [
-      "duncanbeard@ubuntu-thinkpad"
+      "duncanbeard@*ubuntu*"
     ] (name: mkHome {
       inherit name; system = "x86_64-linux"; username = "duncanbeard";
       modules = (users "x86_64-linux").duncanbeard ++ [ {
@@ -123,17 +129,17 @@
 
     # `nix flake check`: each overlay fix is in what the hosts actually use.
     checks.x86_64-linux.opensc-idprime-kxc =
-      let host = self.homeConfigurations."duncanbeard@ubuntu-thinkpad"; in
+      let host = self.homeConfigurations."duncanbeard@*ubuntu*"; in
       import ./checks/opensc-idprime-kxc.nix {
         inherit (host.pkgs) runCommand opensc;
         hostModule = host.config.home.file.".local/lib/pkcs11/opensc-pkcs11.so".source;
       };
     checks.x86_64-linux.python-fido2-pcsc-p1 =
-      let host = self.homeConfigurations."duncanbeard@ubuntu-thinkpad"; in
+      let host = self.homeConfigurations."duncanbeard@*ubuntu*"; in
       import ./checks/python-fido2-pcsc-p1.nix {
         inherit (host.pkgs) runCommand python3;
         bridge = lib.findFirst (p: (p.pname or "") == "fido2-hid-bridge")
-          (throw "no fido2-hid-bridge in the thinkpad's home.packages")
+          (throw "no fido2-hid-bridge in the Intune laptops' home.packages")
           host.config.home.packages;
       };
 

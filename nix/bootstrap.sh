@@ -252,18 +252,35 @@ sync_repo() {
 }
 
 # ------------------------------------------------------------- 5. activate
+# For each candidate in turn: an exact name, else the first name that's a glob
+# pattern matching it ("duncanbeard@*ubuntu*"; see hosts in flake.nix). A
+# pattern can match hosts it wasn't written for (a Pi named "ubuntu"), so it
+# must also be a config for this machine's system.
 pick_config() {  # pick_config <flake output> <candidate names...>
   local out="$1"; shift
-  local names
+  local names c n system="" rejected=" "
   info "evaluating $out (first run downloads nixpkgs)..." >&2
   names="$(nix eval --raw "$FLAKE#$out" \
     --apply 'x: builtins.concatStringsSep "\n" (builtins.attrNames x)')" \
     || die "couldn't evaluate $FLAKE#$out (see error above)"
   for c in "$@"; do
-    [ -n "$c" ] && printf '%s\n' "$names" | grep -qxF -- "$c" && { echo "$c"; return; }
+    [ -n "$c" ] || continue
+    printf '%s\n' "$names" | grep -qxF -- "$c" && { echo "$c"; return; }
+    while IFS= read -r n; do
+      case "$n" in *[*?[]*) ;; *) continue;; esac  # patterns only
+      case "$rejected" in *" $n "*) continue;; esac
+      # shellcheck disable=SC2053  # $n unquoted on purpose: it's the pattern
+      [[ "$c" == $n ]] || continue
+      [ -n "$system" ] || system="$(nix config show system)"
+      if [ "$(nix eval --raw "$FLAKE#$out.\"$n\".pkgs.stdenv.hostPlatform.system")" = "$system" ]; then
+        echo "$n"; return
+      fi
+      info "$c matches $n, but that config isn't for $system" >&2
+      rejected+="$n "
+    done <<<"$names"
   done
   die "no $out entry matching: $*
-    available: $(echo $names)
+    available: $(printf '%s\n' "$names" | tr '\n' ' ')
     re-run with --config NAME, or add this machine to the flake"
 }
 

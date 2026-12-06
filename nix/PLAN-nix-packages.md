@@ -139,7 +139,7 @@ store it as the `NIX_SIGNING_KEY` secret, and put the public key
 
 ## Verification
 
-- `nix build --dry-run '.#homeConfigurations."duncanbeard@ubuntu-thinkpad".activationPackage'`
+- `nix build --dry-run '.#homeConfigurations."duncanbeard@*ubuntu*".activationPackage'`
   lists **no** `opensc`, `fido2`, `uhid` or `fido2-hid-bridge` under "will be
   built", only under "will be fetched", from the Pages URL.
 - `nix path-info --store https://duncanbeard.github.io/nix-packages <opensc path>`
