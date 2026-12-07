@@ -1,5 +1,6 @@
 # Ubuntu desktops (GNOME): ./linux-desktop.nix (Ghostty, Nerd Fonts, GPU
-# drivers) plus GNOME settings and dock pins. Not work-specific; the work-only
+# drivers) plus GNOME settings and dock pins, and the opt-in Windows-style
+# taskbar (./gnome-taskbar.nix, `my.gnomeTaskbar.enable`). Not work-specific; the work-only
 # dock changes and default browser below sit behind my.work. Added in ../flake.nix (work logins on
 # x86_64); add it to a personal Ubuntu desktop's `modules` there too.
 { config, lib, pkgs, ... }:
@@ -30,7 +31,7 @@ let
   };
 in
 {
-  imports = [ ./linux-desktop.nix ./libinput-config.nix ];
+  imports = [ ./linux-desktop.nix ./libinput-config.nix ./gnome-taskbar.nix ];
 
   # Written with dconf on every hms. Dropping a key here resets it to GNOME's
   # default on the next hms. Changes made in Settings are overwritten.

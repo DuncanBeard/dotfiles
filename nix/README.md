@@ -22,6 +22,7 @@ home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
 home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; Ubuntu desktops via ubuntu-desktop.nix)
 home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, touchpad scroll speed, dock pins, Edge as default browser at work (work logins on x86_64)
 home/libinput-config.nix  `my.libinputConfig`: libinput settings GNOME lacks, preloaded into GNOME Shell (see Ubuntu desktops below)
+home/gnome-taskbar.nix  `my.gnomeTaskbar.enable` (Ubuntu desktops, opt-in): Windows 11-style taskbar, Start menu and shortcuts (see Ubuntu desktops below)
 home/ubuntu-desktop/dock-favorites.sh  pins/unpins dock apps, leaving other pins alone
 home/lib/clean-child-env.nix  keeps Nix GUI apps' wrapper environment (Ghostty, VS Code) out of the programs they start
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
@@ -190,6 +191,28 @@ or collapsed a tool call instead of scrolling. Building it from source takes
 a few minutes on the first `hms` after a nixpkgs update. Newly opened Ghostty
 windows pick it up only after every Ghostty window is closed (one process
 serves them all).
+
+### Windows-style taskbar (opt-in)
+
+`my.gnomeTaskbar.enable` (`home/gnome-taskbar.nix`), on for the Intune
+laptops in `flake.nix`. The option only exists where `ubuntu-desktop.nix` is
+imported, so it can't be set on other machines. What it does:
+
+- GNOME Shell extensions from nixpkgs: Dash to Panel (a bottom taskbar, which
+  replaces the Ubuntu Dock, now disabled), ArcMenu (Start menu on the Super
+  key, "Windows 11" layout), Clipboard Indicator (clipboard history) and Blur
+  my Shell. Ubuntu's desktop icons, tray icons and Tiling Assistant stay on.
+- Minimize and maximize buttons, and the window menu, on every window.
+- Alt+Tab cycles windows (Super+Tab cycles apps), new windows open centred,
+  no hot corner. These are Ubuntu 26.04's defaults, pinned here.
+- Super+E opens Files; Ctrl+Shift+Esc opens System Monitor.
+
+Log out and back in after the first `hms` with it, since GNOME Shell only
+loads new extensions at login. `hms` owns the list of enabled extensions and
+custom shortcuts, so add extra ones in the module, not in Extension Manager
+or Settings. Settings in the extensions' preferences stick unless the module
+sets them (only ArcMenu's layout). Turning the flag off brings the stock
+Ubuntu Dock and settings back at the next login.
 
 ### Ghostty's environment
 
@@ -376,7 +399,7 @@ enterprise's orgs go in `emu.owners` in `home/work.nix`.
 | Apply | `hms` (alias: darwin-rebuild on macOS, home-manager on Linux) |
 | Update pins | `nix flake update --flake ~/.dotfiles/nix`, then commit `flake.lock` |
 | Roll back | `sudo darwin-rebuild --rollback` / `home-manager switch --rollback` |
-| Add a Linux host | add it to `hosts` in `flake.nix` (the name can be a glob, like the Intune laptops' `duncanbeard@*ubuntu*`; `my.workstation = true` for dev tools; `my.workTools.enable` / `my.localLLM.enable` for a work laptop; `./home/ubuntu-desktop.nix` in `modules` for an Ubuntu desktop, `./home/linux-desktop.nix` for just Ghostty and fonts) |
+| Add a Linux host | add it to `hosts` in `flake.nix` (the name can be a glob, like the Intune laptops' `duncanbeard@*ubuntu*`; `my.workstation = true` for dev tools; `my.workTools.enable` / `my.localLLM.enable` for a work laptop; `./home/ubuntu-desktop.nix` in `modules` for an Ubuntu desktop, plus `my.gnomeTaskbar.enable` for the Windows-style taskbar; `./home/linux-desktop.nix` for just Ghostty and fonts) |
 | Rex channel / server | `my.rex.channel = "preview"` (default `"snapshot"`), `my.rex.server = true` (systemd user service; default off), in that user's or host's `modules` in `flake.nix` |
 
 Flakes only see files git knows about, so `git add` new files before switching.

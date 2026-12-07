@@ -94,8 +94,9 @@
       # Intune-enrolled Ubuntu laptops: the duncanbeard login on any host with
       # "ubuntu" in its name (ubuntu-thinkpad, zbook-ubuntu, ...). The generic
       # duncanbeard setup plus `intune-setup` (home/intune.nix), the work tools
-      # (home/work-tools.nix), Lemonade (my.localLLM) and RAPL energy-counter
-      # access (my.energyCounters; both installed by `workstation-setup`).
+      # (home/work-tools.nix), Lemonade (my.localLLM), RAPL energy-counter
+      # access (my.energyCounters; both installed by `workstation-setup`) and
+      # the Windows-style taskbar and Start menu (home/gnome-taskbar.nix).
       # Matched on the hostname, so WSL (which takes Windows' hostname) and
       # personal boxes don't get them.
     } // lib.genAttrs [
@@ -107,6 +108,7 @@
         my.workTools.enable = true;
         my.localLLM.enable = true;
         my.energyCounters.enable = true;
+        my.gnomeTaskbar.enable = true;
       } ];
     });
   in
