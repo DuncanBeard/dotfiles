@@ -9,6 +9,7 @@ let
   # Everywhere, including small servers and Pis.
   core = with pkgs; [
     doggo
+    fd
     iperf3
     moreutils
     ncdu
@@ -20,6 +21,7 @@ let
     pi-coding-agent
     qrencode
     ranger
+    ripgrep
     socat
     watch
     wget
