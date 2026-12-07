@@ -129,3 +129,14 @@ To get PowerShell to use the .posh folder:
 . $profile
 ```
 4. Open a new terminal and the new settings should be applied
+
+## repowise
+
+[provider_config.json](./dot_repowise/modify_private_provider_config.json) makes
+the underclass proxy repowise's machine-wide LLM default: provider `openai`, model
+`claude-haiku-5.5`, base URL `$UNDERCLASS_URL/v1`, and the key, all read from
+the `underclass` entry in pi's `~/.pi/agent/auth.json`. Nothing needs to be
+exported first. It is a modify template, so `trusted_base_urls`, `repos` and other
+provider keys that repowise writes are kept. A machine without that auth entry
+keeps the file unchanged. A repo's `.repowise/config.yaml` (`repowise config set
+provider|model`) still overrides it.

@@ -1,0 +1,21 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /* repowise's machine-wide LLM default: the underclass proxy, keyed and
+       located from pi's auth.json. Only active_* and keys.openai are managed;
+       what repowise writes here itself (trusted_base_urls, repos, other keys)
+       is kept. A repo's .repowise/config.yaml still wins over this file.
+       Without an underclass entry in auth.json the file is left as it is. */ -}}
+{{- $model := "claude-haiku-5.5" -}}
+{{- $cfg := dict -}}
+{{- if .chezmoi.stdin }}{{ $cfg = fromJson .chezmoi.stdin }}{{ end -}}
+{{- $authPath := joinPath .chezmoi.homeDir ".pi" "agent" "auth.json" -}}
+{{- $underclass := dict -}}
+{{- if stat $authPath }}{{ $underclass = dig "underclass" (dict) (include $authPath | fromJson) }}{{ end -}}
+{{- $key := dig "key" "" $underclass -}}
+{{- if $key -}}
+{{-   $url := dig "env" "UNDERCLASS_URL" "http://127.0.0.1:8080" $underclass | trimSuffix "/" -}}
+{{-   $cfg = setValueAtPath "active_provider" "openai" $cfg -}}
+{{-   $cfg = setValueAtPath "active_model" $model $cfg -}}
+{{-   $cfg = setValueAtPath "active_base_url" (printf "%s/v1" $url) $cfg -}}
+{{-   $cfg = setValueAtPath "keys.openai" $key $cfg -}}
+{{- end -}}
+{{- if $cfg }}{{ toPrettyJson $cfg }}{{ end -}}
