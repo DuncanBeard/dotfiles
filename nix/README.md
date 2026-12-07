@@ -202,6 +202,8 @@ imported, so it can't be set on other machines. What it does:
   replaces the Ubuntu Dock, now disabled), ArcMenu (Start menu on the Super
   key, "Windows 11" layout), Clipboard Indicator (clipboard history) and Blur
   my Shell. Ubuntu's desktop icons, tray icons and Tiling Assistant stay on.
+- Taskbar buttons never combined (one per window, with its title, like
+  Windows' "Never combine"), on a 32 px panel.
 - Minimize and maximize buttons, and the window menu, on every window.
 - Alt+Tab cycles windows (Super+Tab cycles apps), new windows open centred,
   no hot corner. These are Ubuntu 26.04's defaults, pinned here.
@@ -211,7 +213,8 @@ Log out and back in after the first `hms` with it, since GNOME Shell only
 loads new extensions at login. `hms` owns the list of enabled extensions and
 custom shortcuts, so add extra ones in the module, not in Extension Manager
 or Settings. Settings in the extensions' preferences stick unless the module
-sets them (only ArcMenu's layout). Turning the flag off brings the stock
+sets them (ArcMenu's layout; Dash to Panel's grouping, label width and panel
+size). Turning the flag off brings the stock
 Ubuntu Dock and settings back at the next login.
 
 ### Ghostty's environment

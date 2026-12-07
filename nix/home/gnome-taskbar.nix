@@ -40,7 +40,7 @@ in
     programs.gnome-shell = {
       enable = true;
       extensions = with pkgs.gnomeExtensions; [
-        { package = dash-to-panel; }        # taskbar (default: bottom, apps grouped)
+        { package = dash-to-panel; }        # taskbar (bottom; settings below)
         { package = arcmenu; }              # Start menu
         { package = clipboard-indicator; }  # clipboard history in the top-right
         { package = blur-my-shell; }        # blurred panel and overview
@@ -55,6 +55,18 @@ in
 
       # ArcMenu opens on Super by default (instead of the Activities overview).
       "org/gnome/shell/extensions/arcmenu".menu-layout = "11";
+
+      # Dash to Panel, like Windows' "Never combine taskbar buttons": one
+      # button per window, labelled with its title (capped at 80 px, default
+      # 160), and a 32 px panel (default 48). panel-size is deprecated but is
+      # still the size of any monitor with no entry of its own in panel-sizes,
+      # which Dash to Panel keys by monitor ID; resizing a panel in its
+      # preferences writes such an entry, which then wins over this.
+      "org/gnome/shell/extensions/dash-to-panel" = {
+        group-apps = false;
+        group-apps-label-max-width = 80;
+        panel-size = 32;
+      };
 
       # Window menu plus minimize/maximize/close on the right (GNOME: close only).
       "org/gnome/desktop/wm/preferences".button-layout = "appmenu:minimize,maximize,close";
