@@ -30,7 +30,7 @@ let
   };
 in
 {
-  imports = [ ./linux-desktop.nix ];
+  imports = [ ./linux-desktop.nix ./libinput-config.nix ];
 
   # Written with dconf on every hms. Dropping a key here resets it to GNOME's
   # default on the next hms. Changes made in Settings are overwritten.
@@ -60,6 +60,17 @@ in
     # offer the other open windows to fill the rest. Snapping itself stays.
     "org/gnome/shell/extensions/tiling-assistant".enable-tiling-popup = false;
   };
+
+  # Touchpad scrolling at a quarter speed. GNOME has no setting for this, so it
+  # goes through libinput-config (./libinput-config.nix) and takes effect at the
+  # next login. Touchpad only: mutter reads mouse wheels through a different
+  # call, which discrete-scroll-factor would scale.
+  # The touchpad speed (Settings, or the dconf `speed` key) scales scrolling too.
+  # With the flat profile it is (1 + speed) / 0.9 times libinput's default
+  # (1.68x at Settings' current 0.51), and this factor multiplies that. At
+  # 0.5, scrolling measured 0.84x the default (wev against libinput
+  # debug-events), which still felt unchanged.
+  my.libinputConfig.scroll-factor = 0.25;
 
   # Ghostty scrolls in whole lines. A mouse wheel click is 3 lines by default,
   # which jumps; make it 1. Touchpads ("precision") keep the default.

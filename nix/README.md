@@ -9,6 +9,7 @@ darwin.nix         macOS system: Homebrew brews/casks, fonts, Touch ID, HM wirin
 overlay.nix        package fixes for every package set (mkHome, darwin.nix); one dir each in third_party/
 third_party/opensc OpenSC from Duncan's fork, fixed for IDPrime 930 badges (temporary; see ../AGENTS.md)
 third_party/python-fido2  python-fido2 from Duncan's fork, for the IDEMIA passkey card (temporary; see ../AGENTS.md)
+third_party/libinput-config  libinput-config (not in nixpkgs), patched to preload into GNOME Shell alone (home/libinput-config.nix)
 checks/            `nix flake check`: each overlay fix reaches the hosts that use it
 PLAN-nix-packages.md  plan: move these fixes to a packages repo with a GitHub Pages binary cache (not started)
 home/common.nix    every machine: git, tmux, tealdeer, ssh, first-switch takeover
@@ -18,7 +19,8 @@ home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on 
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, Rex config and zsh completion, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
 home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; Ubuntu desktops via ubuntu-desktop.nix)
-home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, dock pins, Edge as default browser at work (work logins on x86_64)
+home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, touchpad scroll speed, dock pins, Edge as default browser at work (work logins on x86_64)
+home/libinput-config.nix  `my.libinputConfig`: libinput settings GNOME lacks, preloaded into GNOME Shell (see Ubuntu desktops below)
 home/ubuntu-desktop/dock-favorites.sh  pins/unpins dock apps, leaving other pins alone
 home/lib/clean-child-env.nix  keeps Nix GUI apps' wrapper environment (Ghostty, VS Code) out of the programs they start
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
@@ -158,6 +160,12 @@ GNOME settings (dconf, reapplied by every `hms`):
   TrackPoint follows the mouse setting.
 - Touchpad: tap to click off; right click is a two-finger press, not the
   bottom-right corner.
+- Touchpad scrolling at a quarter speed (`my.libinputConfig.scroll-factor`).
+  GNOME has no setting for this, so `home/libinput-config.nix` adds a systemd
+  drop-in that LD_PRELOADs libinput-config into GNOME Shell. It needs no
+  root and only affects GNOME Shell, not the apps it starts. Takes effect at
+  the next login. Mouse wheels are unaffected. If GNOME Shell won't start,
+  see the recovery steps at the top of that file.
 - Tiling Assistant's popup off: snapping a window to one side no longer offers
   the other windows to fill the rest. Edge snapping still works.
 - Dock: Ghostty pinned; App Center and Help unpinned. Work logins also swap
