@@ -27,7 +27,7 @@ home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `
 home/intune.nix    `my.intune.enable`: `intune-setup`, fixed OpenSC for badge sign-in, passkey bridge (see below)
 home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart cards (part of intune.nix)
 home/work.nix      `my.work` (every work login): the GitHub work (EMU) account for git (see below)
-home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, devenv, PowerShell, Docker CLI, VS Code, Remmina, Git Credential Manager (see below)
+home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, devenv, PowerShell, Docker CLI and Docker Sandboxes (`sbx`), VS Code, Remmina, Git Credential Manager (see below)
 home/workstation-setup.nix  `workstation-setup` (sudo): Docker daemon for work-tools; Lemonade Server for `my.localLLM.enable`; RAPL energy-counter access for `my.energyCounters.enable`
 home/workstation-setup/  the script, and the Lemonade PPA's pinned signing key
 home/agency.nix    `my.work` or `my.workTools.enable`: Agency on PATH, installed on `hms` if missing (`agency-install`; see below)
@@ -261,7 +261,8 @@ Two more per-host flags, both on for the Intune laptops in `flake.nix`:
   `bicep`, `kubectl` (aliased to `kubecolor`; oh-my-zsh's `kubectl` plugin
   adds `k`, `kgp`, ...), Azure's `kubelogin`, `kubectx`/`kubens`,
   `kustomize`, `k9s`, `helm` (Helm 4 in current nixpkgs), `devenv`,
-  `pwsh`, the Docker CLI (compose and buildx included), VS Code (nixGL and
+  `pwsh`, the Docker CLI (compose and buildx included), Docker Sandboxes
+  (`sbx`: agents in microVMs, self-contained, needs `/dev/kvm`), VS Code (nixGL and
   clean-child-env, like Ghostty, and pinned to the dock) and Remmina/FreeRDP.
   No global .NET: each repo's `devenv.nix` brings its SDK. `devenv allow` in
   a repo once, then zsh's devenv hook opens its shell on `cd`. The Azure

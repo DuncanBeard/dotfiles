@@ -53,7 +53,7 @@ in
 {
   options.my.workTools.enable = lib.mkEnableOption ''
     work tools: az, bicep, kubectl/k9s/kubelogin/helm, devenv, PowerShell,
-    Docker client, VS Code, Remmina. Ubuntu desktops; set per host in flake.nix'';
+    Docker client and sandboxes (sbx), VS Code, Remmina. Ubuntu desktops; set per host in flake.nix'';
 
   config = lib.mkIf config.my.workTools.enable {
     assertions = [{
@@ -88,6 +88,10 @@ in
       # Docker client, with the compose and buildx plugins. The daemon comes
       # from apt (`workstation-setup`).
       docker-client
+      # Docker Sandboxes (`sbx`): agents in microVMs. Self-contained (its own
+      # kernel and containerd shims, needs /dev/kvm), not a plugin of the
+      # daemon above. Unfree; get.docker.com's SBX=1 installs the same thing.
+      docker-sbx
 
       # Editor and Remote Desktop
       vscode
