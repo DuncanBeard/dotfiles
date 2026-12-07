@@ -97,3 +97,40 @@ Once it's fixed, back out the workaround:
 
 Keep: `nix/home/fido-bridge.nix` (the bridge, its logging fix and the
 `intune-setup` uhid step); only python-fido2's source changes back to upstream.
+
+## Temporary reminder: Ghostty touchscreen scroll patch (from 2026-12-06)
+
+On or after 2027-01-06, check whether nixpkgs-unstable's Ghostty scrolls on a
+touchscreen on Linux (GTK). Stock 1.4.0 has no touch handling there: a swipe
+is reported as a left click at the last mouse position. The workaround is a
+local patch, `nix/third_party/ghostty/touchscreen-scroll.patch` (a touch-only
+GestureDrag in `src/apprt/gtk/class/surface.zig` and `ui/1.0/surface.blp`). No
+upstream issue for GTK was filed as of 2026-12-06; the macOS equivalent is
+ghostty-org/ghostty#15296. If a GTK issue or PR exists now, note its number
+here. Check (prints the touch handling in nixpkgs' Ghostty, if any):
+
+```sh
+src=$(nix build --no-link --print-out-paths --refresh github:NixOS/nixpkgs/nixpkgs-unstable#ghostty.src)
+grep -n -i 'touch' "$src/src/apprt/gtk/ui/1.0/surface.blp" "$src/src/apprt/gtk/class/surface.zig"
+```
+
+If that shows nothing touch-related beyond the on-screen keyboard, it isn't
+fixed; check again 30 days later. A nixpkgs bump past Ghostty 1.4.0 also
+forces the question: `nix/third_party/ghostty` throws until it's either backed
+out or the patch is rebased onto the new version.
+
+Once it's fixed, back out the workaround:
+
+1. `nix flake update nixpkgs --flake ~/.dotfiles/nix` to a revision with the fix.
+2. Delete `nix/third_party/ghostty/` and the `ghostty` entry in
+   `nix/overlay.nix` (if that leaves the overlay empty, remove its wiring as
+   in the OpenSC reminder above).
+3. Delete `nix/checks/ghostty-touch-scroll.nix` and its `checks` entry in
+   `nix/flake.nix`.
+4. Docs: the `third_party/ghostty` row in `nix/README.md`'s file table and
+   the touchscreen paragraph in its Ubuntu desktops section.
+5. Verify on the touchscreen laptop: `hms`, close every Ghostty window, open a
+   new one, run `pi`, and swipe up and down on the transcript: it scrolls, and
+   tool calls don't expand or collapse. A tap on a tool call still toggles it.
+6. Delete this section (and this file, if it's the only one left), and the
+   `AGENTS.md` line in `.chezmoiignore` if the file is gone.

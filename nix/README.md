@@ -10,6 +10,7 @@ overlay.nix        package fixes for every package set (mkHome, darwin.nix); one
 third_party/opensc OpenSC from Duncan's fork, fixed for IDPrime 930 badges (temporary; see ../AGENTS.md)
 third_party/python-fido2  python-fido2 from Duncan's fork, for the IDEMIA passkey card (temporary; see ../AGENTS.md)
 third_party/libinput-config  libinput-config (not in nixpkgs), patched to preload into GNOME Shell alone (home/libinput-config.nix)
+third_party/ghostty  Ghostty with a local patch for touchscreen scrolling on Linux (temporary; see ../AGENTS.md)
 checks/            `nix flake check`: each overlay fix reaches the hosts that use it
 PLAN-nix-packages.md  plan: move these fixes to a packages repo with a GitHub Pages binary cache (not started)
 home/common.nix    every machine: git, tmux, tealdeer, ssh, first-switch takeover
@@ -180,6 +181,15 @@ GNOME settings (dconf, reapplied by every `hms`):
 Ghostty, Ubuntu only: one line per mouse wheel click instead of three
 (`mouse-scroll-multiplier`). Ghostty scrolls by whole lines, so a wheel jumps
 more than in other apps.
+
+Ghostty on Linux (Ubuntu and the Steam Deck) is patched for touchscreens
+(`third_party/ghostty`): a finger drag scrolls, and a tap clicks where you
+touched. Stock Ghostty has no touch support on Linux. A touch arrived as a
+click at the last mouse position, so in pi's fullscreen mode a swipe expanded
+or collapsed a tool call instead of scrolling. Building it from source takes
+a few minutes on the first `hms` after a nixpkgs update. Newly opened Ghostty
+windows pick it up only after every Ghostty window is closed (one process
+serves them all).
 
 ### Ghostty's environment
 

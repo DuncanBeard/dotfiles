@@ -4,6 +4,8 @@
 final: prev: {
   opensc = import ./third_party/opensc { inherit (prev) opensc fetchFromGitHub; };
 
+  ghostty = import ./third_party/ghostty { inherit (prev) ghostty; };
+
   azure-artifacts-credprovider = final.callPackage ./third_party/azure-artifacts-credprovider {
     inherit (prev) azure-artifacts-credprovider;
   };

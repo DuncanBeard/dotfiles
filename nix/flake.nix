@@ -142,6 +142,12 @@
           (throw "no fido2-hid-bridge in the Intune laptops' home.packages")
           host.config.home.packages;
       };
+    checks.x86_64-linux.ghostty-touch-scroll =
+      let host = self.homeConfigurations."duncanbeard@*ubuntu*"; in
+      import ./checks/ghostty-touch-scroll.nix {
+        inherit (host.pkgs) runCommand closureInfo ghostty;
+        hostGhostty = host.config.programs.ghostty.package;
+      };
 
     # Expose the package set, including overlays, for convenience.
     darwinPackages = self.darwinConfigurations."Duncans-MacBook-Pro".pkgs;
