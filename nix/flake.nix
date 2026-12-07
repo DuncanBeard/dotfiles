@@ -90,6 +90,10 @@
       #   name = "duncan@thallium"; system = "x86_64-linux"; username = "duncan";
       #   modules = [ { my.workstation = true; my.rex.server = true; } ];
       # };
+      "duncanbeard@DESKTOP-15ETK0O" = mkHome {
+        name = "duncanbeard@DESKTOP-15ETK0O"; system = "x86_64-linux"; username = "duncanbeard";
+        modules = [ { my.work = true; my.workstation = true; my.rex.server = true; } ];
+      };
 
       # Intune-enrolled Ubuntu laptops: the duncanbeard login on any host with
       # "ubuntu" in its name (ubuntu-thinkpad, zbook-ubuntu, ...). The generic
