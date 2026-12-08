@@ -64,6 +64,8 @@ BeforeAll {
   function oh-my-posh { throw 'Oh My Posh must be mocked during tests.' }
   function rex { throw 'Rex must be mocked during tests.' }
   function npm { throw 'npm must be mocked during tests.' }
+  function pwsh { throw 'PowerShell 7 must be mocked during tests.' }
+  $moduleSpecs = @($windowsPackages.psModules)
 }
 
 Describe 'Windows prerequisite bootstrap' {
@@ -93,7 +95,15 @@ Describe 'Windows prerequisite bootstrap' {
     $script:npmFirstPathEntries = [System.Collections.Generic.List[string]]::new()
     $script:npmExitCode = 0
     $script:npmProvidesCommand = $true
+    $script:moduleCalls = [System.Collections.Generic.List[object]]::new()
+    $script:moduleExitCode = 0
 
+    Mock pwsh {
+      $module = $args[$args.IndexOf('-args') + 1]
+      $script:moduleCalls.Add(@($args))
+      $script:operations.Add("module:$module")
+      $global:LASTEXITCODE = $script:moduleExitCode
+    }
     Mock npm {
       $script:npmCalls.Add(@($args))
       $script:npmFirstPathEntries.Add(($env:Path -split ';')[0])
@@ -188,7 +198,7 @@ Describe 'Windows prerequisite bootstrap' {
       $call | Should -Contain '--disable-interactivity'
     }
     @($script:fontCalls) | Should -Be @($fontSpecs.name)
-    $script:operations[$installIds.Count] | Should -Be "font:$($fontSpecs[0].name)"
+    $script:operations[$installIds.Count + $moduleSpecs.Count] | Should -Be "font:$($fontSpecs[0].name)"
     @($script:installedFamilies) | Should -Be @($fontSpecs.family)
   }
 
@@ -312,7 +322,7 @@ Describe 'Windows prerequisite bootstrap' {
     }
     $packageCount = @($script:operations | Where-Object { $_ -like 'package:*' }).Count
     $script:operations[$packageCount] | Should -Be "npm:$($npmSpecs[0].name)"
-    $script:operations[$packageCount + $npmSpecs.Count] | Should -Be "font:$($fontSpecs[0].name)"
+    $script:operations[$packageCount + $npmSpecs.Count + $moduleSpecs.Count] | Should -Be "font:$($fontSpecs[0].name)"
   }
 
   It 'on Microsoft machines, skips npm packages whose command is already available' {
@@ -364,6 +374,51 @@ Describe 'Windows prerequisite bootstrap' {
     { & $bootstrap } | Should -Throw "*$($packageIds[0])*exit code 1*"
 
     $script:packageCalls.Count | Should -Be 1
+    $script:moduleCalls.Count | Should -Be 0
+    $script:fontCalls.Count | Should -Be 0
+  }
+
+  It 'installs PowerShell modules with pwsh, non-interactively, after winget packages and before fonts' {
+    $script:installedFamilies = @()
+
+    & $bootstrap
+
+    @($script:moduleCalls | ForEach-Object { $_[$_.IndexOf('-args') + 1] }) | Should -Be $moduleSpecs
+    foreach ($call in $script:moduleCalls) {
+      $call | Should -Contain '-NoProfile'
+      $call | Should -Contain '-NonInteractive'
+      $call[$call.IndexOf('-Command') + 1] | Should -BeOfType [scriptblock]
+    }
+    $packageCount = @($script:operations | Where-Object { $_ -like 'package:*' }).Count
+    $script:operations[$packageCount] | Should -Be "module:$($moduleSpecs[0])"
+    $script:operations[$packageCount + $moduleSpecs.Count] | Should -Be "font:$($fontSpecs[0].name)"
+  }
+
+  It 'installs a PowerShell module only when it is missing, for the current user, trusting PSGallery for that install only' {
+    & $bootstrap
+    $call = $script:moduleCalls[0]
+    $installBlock = $call[$call.IndexOf('-Command') + 1]
+    $module = $call[$call.IndexOf('-args') + 1]
+
+    Mock Install-PSResource {}
+    Mock Get-Module { [pscustomobject]@{ Name = $Name } } -ParameterFilter { $ListAvailable }
+    & $installBlock $module
+    Should -Invoke Install-PSResource -Exactly -Times 0
+
+    Mock Get-Module { $null } -ParameterFilter { $ListAvailable }
+    & $installBlock $module
+    Should -Invoke Install-PSResource -Exactly -Times 1 -ParameterFilter {
+      $Name -eq $module -and $Repository -eq 'PSGallery' -and $Scope -eq 'CurrentUser' -and $TrustRepository
+    }
+  }
+
+  It 'stops before fonts when a PowerShell module install fails' {
+    $script:moduleExitCode = 1
+    $script:installedFamilies = @()
+
+    { & $bootstrap } | Should -Throw "*module $($moduleSpecs[0])*exit code 1*"
+
+    $script:moduleCalls.Count | Should -Be 1
     $script:fontCalls.Count | Should -Be 0
   }
 
@@ -387,6 +442,7 @@ Describe 'Windows prerequisite bootstrap' {
 
     $script:packageCalls.Count | Should -Be 0
     $script:sourceCalls.Count | Should -Be 0
+    $script:moduleCalls.Count | Should -Be 0
     $script:fontCalls.Count | Should -Be 0
   }
 

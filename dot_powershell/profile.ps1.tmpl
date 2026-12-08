@@ -15,6 +15,20 @@ Set-PSReadlineKeyHandler -Key DownArrow -Function HistorySearchForward
 Set-PSReadlineKeyHandler -Key Tab -Function MenuComplete
 # Set-PSReadlineKeyHandler -Key Tab -Function AcceptSuggestion
 Set-PSReadLineOption -HistorySavePath "$HOME\{{ if hasSuffix "@microsoft.com" (lower .email) }}OneDrive - Microsoft{{ else }}OneDrive{{ end }}\PowerShell\history.txt"
+
+# PSFzf: Ctrl+T fuzzy-finds files into the command line, Ctrl+R fuzzy-searches history.
+if (Get-Command fzf -ErrorAction SilentlyContinue) {
+  Import-Module PSFzf -ErrorAction SilentlyContinue
+  if (Get-Module PSFzf) {
+    Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r'
+  }
+}
+
+# zoxide (z / zi). zi uses fzf for interactive selection. zoxide records
+# directories from a prompt hook, so this comes after oh-my-posh sets the prompt.
+if (Get-Command zoxide -ErrorAction SilentlyContinue) {
+  Invoke-Expression (& { (zoxide init powershell | Out-String) })
+}
 {{- if hasSuffix "@microsoft.com" (lower .email) }}
 
 # Microsoft's npm feed lags pi.dev releases, so Pi's default managed install fails with 404s.
