@@ -8,11 +8,12 @@ Usage: intune-setup [--no-enroll]
 
 Installs Microsoft Edge, Intune Company Portal and smart card support
 (pcscd, libccid), sets the password policy Intune's compliance check wants,
-sets up /dev/uhid for the passkey bridge, then offers to open Company Portal
-to enroll this device.
+sets up /dev/uhid for the passkey bridge. Then, unless this device is
+enrolled: if Company Portal was installed or upgraded since this boot, it
+says to reboot first; otherwise it offers to open Company Portal to enroll.
 OpenSC comes from Home Manager (hms), fixed for IDPrime badges.
 
-  --no-enroll   set everything up but don't open Company Portal
+  --no-enroll   set everything up but don't offer to open Company Portal
 EOF
 }
 
@@ -182,6 +183,21 @@ fi
 
 # ------------------------------------------------------------- enroll
 step "Done"
+if [ -e "$HOME/.config/intune/registration.toml" ]; then
+  info "this device is already enrolled"
+  exit 0
+fi
+# Microsoft's install steps end with a reboot, and Company Portal can't enroll
+# until then. So no offer to open it if it or the identity broker was installed
+# or upgraded since this boot (dpkg rewrites a package's .list file each time).
+boot="$(awk '/^btime/ { print $2 }' /proc/stat)"
+for pkg in intune-portal microsoft-identity-broker; do
+  if [ "$(stat -c %Y "/var/lib/dpkg/info/$pkg.list" 2>/dev/null || echo 0)" -ge "$boot" ]; then
+    info "$pkg was installed or upgraded since this boot:"
+    info "reboot, then open Company Portal from the app menu and sign in with the badge"
+    exit 0
+  fi
+done
 if [ "$ENROLL" = 0 ]; then
   info "open Company Portal (intune-portal) when you're ready to enroll"
   exit 0
