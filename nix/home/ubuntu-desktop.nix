@@ -29,6 +29,13 @@ let
     runtimeInputs = [ pkgs.coreutils pkgs.gnugrep ];
     text = builtins.readFile ./ubuntu-desktop/dock-favorites.sh;
   };
+
+  # Loaded on VMs only; see home.activation.vmScreenLock.
+  vmScreenLock = pkgs.writeText "vm-screen-lock.ini" ''
+    [org/gnome/desktop/screensaver]
+    lock-enabled=false
+    ubuntu-lock-on-suspend=false
+  '';
 in
 {
   imports = [ ./linux-desktop.nix ./libinput-config.nix ./gnome-taskbar.nix ];
@@ -84,6 +91,30 @@ in
   home.activation.dockFavorites = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     run ${dock-favorites}/bin/dock-favorites ${lib.escapeShellArgs
       (map (a: "+${a}") pin ++ map (a: "-${a}") unpin)}
+  '';
+
+  # VMs ("vm" anywhere in the hostname, any case: ubuntu-zbook-vm, vm-test,
+  # devvm1): no automatic screen lock and no lock on suspend, as in Settings >
+  # Privacy & Security > Screen Lock; the host's lock covers them. Super+L
+  # still locks. Flake evaluation can't see the hostname, so this checks it
+  # on every hms rather than through dconf.settings. Other hosts are left
+  # alone, so a VM renamed to something else keeps the setting until it's
+  # changed in Settings. Without a session bus (hms over SSH) it starts a
+  # private one, with Nix's dbus and its own config (/etc/dbus-1 doesn't
+  # exist on Ubuntu).
+  home.activation.vmScreenLock = lib.hm.dag.entryAfter [ "dconfSettings" ] ''
+    host="$(${pkgs.coreutils}/bin/uname -n)"
+    case "''${host,,}" in
+      *vm*)
+        bus=()
+        if [ -z "''${DBUS_SESSION_BUS_ADDRESS-}" ]; then
+          bus=(${pkgs.dbus}/bin/dbus-run-session --dbus-daemon=${pkgs.dbus}/bin/dbus-daemon
+               --config-file=${pkgs.dbus}/share/dbus-1/session.conf)
+        fi
+        run "''${bus[@]}" ${pkgs.dconf}/bin/dconf load / < ${vmScreenLock}
+        verboseEcho "$host looks like a VM: automatic screen lock off"
+        ;;
+    esac
   '';
 
   # Work: Edge (installed by intune-setup) is the default browser, as in

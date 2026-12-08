@@ -20,7 +20,7 @@ home/packages.nix  CLI packages (incl. pi); `my.workstation` adds dev tools (on 
 home/darwin.nix    macOS user bits: Apple git, brew shellenv, 1Password agent, Ghostty, Rex config and zsh completion, mac aliases
 home/ghostty.nix   Ghostty settings shared by macOS and Linux desktops
 home/linux-desktop.nix  Linux with a screen: Ghostty (nixGL), Nerd Fonts (Steam Deck; Ubuntu desktops via ubuntu-desktop.nix)
-home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, touchpad scroll speed, dock pins, Edge as default browser at work (work logins on x86_64)
+home/ubuntu-desktop.nix  Ubuntu (GNOME) desktops: linux-desktop.nix, pointer/tiling settings, touchpad scroll speed, dock pins, no screen lock on VMs, Edge as default browser at work (work logins on x86_64)
 home/libinput-config.nix  `my.libinputConfig`: libinput settings GNOME lacks, preloaded into GNOME Shell (see Ubuntu desktops below)
 home/gnome-taskbar.nix  `my.gnomeTaskbar.enable` (Ubuntu desktops, opt-in): Windows 11-style taskbar, Start menu and shortcuts (see Ubuntu desktops below)
 home/ubuntu-desktop/dock-favorites.sh  pins/unpins dock apps, leaving other pins alone
@@ -178,6 +178,10 @@ GNOME settings (dconf, reapplied by every `hms`):
   `gio mime` in `~/.config/mimeapps.list` like Settings > Default Apps. Other
   associations there are left alone; skipped until `intune-setup` installs
   Edge.
+- VMs, i.e. "vm" anywhere in the hostname (`ubuntu-zbook-vm`, `vm-test`):
+  Automatic Screen Lock and Lock Screen on Suspend off; Super+L still locks.
+  `hms` checks the hostname itself (flake evaluation can't see it), so a VM
+  needs no config of its own. Other hosts' lock settings are left alone.
 
 Ghostty, Ubuntu only: one line per mouse wheel click instead of three
 (`mouse-scroll-multiplier`). Ghostty scrolls by whole lines, so a wheel jumps
