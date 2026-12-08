@@ -123,6 +123,16 @@ legacy mode installs the feed's latest Pi with npm instead. `pi update` targets
 pi.dev's newest release, which the feed may not have yet, so update with
 `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` instead.
 
+Also on `@microsoft.com` machines: `Share-SmartCardReader` shares USB smart card
+readers with Hyper-V VMs over USB/IP, for badge sign-in in the Ubuntu Intune VM.
+It installs [usbipd-win](https://github.com/dorssel/usbipd-win) if missing and
+runs `usbipd bind` for every plugged-in USB smart card reader (or only
+`-HardwareId 076b:3031`, ...), behind one UAC prompt. Run it once per reader:
+binding survives reboots. The VM attaches the readers itself (`intune-setup`; see
+[nix/README.md](./nix/README.md#intune-enrollment)). A built-in reader is shared
+too; while the VM holds a reader, Windows can't use it. Undo with
+`usbipd unbind --hardware-id <VID:PID>`.
+
 The profile sets up fzf and zoxide when they're installed:
 
 - Ctrl+T fuzzy-finds a file into the command line and Ctrl+R fuzzy-searches

@@ -28,7 +28,7 @@ home/lib/clean-child-env.nix  keeps Nix GUI apps' wrapper environment (Ghostty, 
 home/steamdeck.nix Steam Deck: linux-desktop.nix, Konsole profile, bash -> zsh
 home/linux.nix     non-NixOS fixes, `home-manager` CLI, gh, weekly GC
 home/rex.nix       Linux: Rex from the rex-<channel> inputs; `my.rex.channel`, `my.rex.server`
-home/intune.nix    `my.intune.enable`: `intune-setup`, fixed OpenSC for badge sign-in, passkey bridge (see below)
+home/intune.nix    `my.intune.enable`: `intune-setup`, fixed OpenSC for badge sign-in, passkey bridge, USB/IP readers on Hyper-V VMs (see below)
 home/fido-bridge.nix  fido2-hid-bridge, so Edge can use passkeys on FIDO smart cards (part of intune.nix)
 home/work.nix      `my.work` (every work login): the GitHub work (EMU) account for git (see below)
 home/work-tools.nix  `my.workTools.enable`: az, bicep, kubectl/k9s/kubelogin/helm, devenv, PowerShell, Docker CLI and Docker Sandboxes (`sbx`), VS Code, Remmina, Git Credential Manager (see below)
@@ -247,7 +247,7 @@ then:
 
 ```sh
 ~/.dotfiles/nix/bootstrap.sh   # even if Nix is set up: hms keeps the config it was set up with
-intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pcscd, /dev/uhid
+intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pcscd, /dev/uhid (+ USB/IP readers on Hyper-V)
 # reboot, then open Company Portal from the app menu and sign in with the badge
 ```
 
@@ -297,6 +297,21 @@ Notes, learned the hard way:
   sign-in window has no WebAuthn, so enrollment still uses the badge
   certificate. Check with `fido2-token -L` (libfido2); debug with
   `systemctl --user stop fido2-hid-bridge; fido2-hid-bridge --debug`.
+- **Hyper-V VMs** (`systemd-detect-virt --vm` says `microsoft`): Hyper-V
+  has no USB passthrough, so the badge reader comes over USB/IP. On the
+  Windows host, run `Share-SmartCardReader` once (PowerShell profile; installs
+  usbipd-win and binds the readers, see `../README.md`). In the VM,
+  `intune-setup` installs `linux-tools-<flavour>` (for `usbip`), loads
+  `vhci-hcd` at boot, and runs `usbip-smartcard.service`
+  (`home/intune/usbip-smartcard.sh`, copied to `/usr/local/libexec`). Every
+  10 s it attaches any shared device with a smart card interface that isn't
+  attached yet, so readers come back after the host sleeps or a replug, and
+  devices bound for WSL are left alone. The host is the default gateway
+  (Hyper-V's Default Switch); set `USBIP_HOST=` in
+  `/etc/default/usbip-smartcard` for another switch. Check with
+  `journalctl -u usbip-smartcard -b`, `lsusb` and `pcsc_scan`. usbipd has
+  no authentication: anything that can reach port 3240 on the host can
+  attach a bound reader.
 - Debugging: the broker logs to `journalctl --user -b | grep identity-broker`.
   For TLS detail, run it with `systemd-run --user -E GNUTLS_DEBUG_LEVEL=3 ...`;
   for card traffic, point `OPENSC_CONF` at a config with `debug = 9`.

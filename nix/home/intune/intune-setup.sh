@@ -1,5 +1,6 @@
 # intune-setup: system packages and smart card setup for Intune on Ubuntu.
-# Installed by ../intune.nix; @microsoftKey@ is substituted with a Nix store path.
+# Installed by ../intune.nix; @microsoftKey@ and @usbipSmartcard@ are
+# substituted with Nix store paths.
 # Idempotent: re-running only fills in what's missing.
 
 usage() {
@@ -8,7 +9,9 @@ Usage: intune-setup [--no-enroll]
 
 Installs Microsoft Edge, Intune Company Portal and smart card support
 (pcscd, libccid), sets the password policy Intune's compliance check wants,
-sets up /dev/uhid for the passkey bridge. Then, unless this device is
+sets up /dev/uhid for the passkey bridge. On a Hyper-V VM, it also installs
+usbip-smartcard.service, which attaches the smart card readers the Windows
+host shares with usbipd-win (Share-SmartCardReader there). Then, unless this device is
 enrolled: if Company Portal was installed or upgraded since this boot, it
 says to reboot first; otherwise it offers to open Company Portal to enroll.
 OpenSC comes from Home Manager (hms), fixed for IDPrime badges.
@@ -59,10 +62,10 @@ step "Microsoft apt repos"
 sudo install -D -o root -g root -m 644 "@microsoftKey@" /etc/apt/keyrings/microsoft.gpg
 sudo rm -f /etc/apt/keyrings/microsoft.asc  # earlier versions of this script
 
-write_root() {  # write_root PATH: stdin -> PATH, only if it changed
+write_root() {  # write_root PATH [MODE]: stdin -> PATH, only if it changed
   local tmp; tmp="$(mktemp)"; cat >"$tmp"
   if ! sudo cmp -s "$tmp" "$1" 2>/dev/null; then
-    sudo install -o root -g root -m 644 "$tmp" "$1"; info "wrote $1"
+    sudo install -D -o root -g root -m "${2:-644}" "$tmp" "$1"; info "wrote $1"
   fi
   rm -f "$tmp"
 }
@@ -137,6 +140,46 @@ if [ -e "$HOME/.config/intune/registration.toml" ]; then
 fi
 
 # ---------------------------------------------------------- smart cards
+if [ "$(systemd-detect-virt --vm 2>/dev/null || true)" = microsoft ]; then
+  step "Smart card readers from the Hyper-V host (USB/IP)"
+  # Hyper-V has no USB passthrough. The host shares readers with usbipd-win
+  # (Share-SmartCardReader in the PowerShell profile), and this service
+  # attaches them, and attaches them again whenever they drop.
+  # /usr/bin/usbip is a wrapper for the running kernel's linux-tools; the
+  # flavour's metapackage (linux-tools-generic) keeps it there across kernel
+  # upgrades.
+  kernel="$(uname -r)"
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y "linux-tools-${kernel##*-}"
+  usbip version >/dev/null 2>&1 || die "usbip doesn't run for kernel $kernel (linux-tools-${kernel##*-} installed?)"
+  write_root /etc/modules-load.d/usbip-smartcard.conf <<EOF
+# usbip-smartcard.service (dotfiles nix/home/intune/usbip-smartcard.sh)
+vhci-hcd
+EOF
+  write_root /usr/local/libexec/usbip-smartcard 755 <"@usbipSmartcard@"
+  write_root /etc/systemd/system/usbip-smartcard.service <<EOF
+# Installed by intune-setup (dotfiles nix/home/intune/usbip-smartcard.sh)
+[Unit]
+Description=Attach smart card readers shared by the Hyper-V host (usbipd-win)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=-/etc/default/usbip-smartcard
+ExecStart=/usr/local/libexec/usbip-smartcard
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  sudo systemctl daemon-reload
+  sudo systemctl enable usbip-smartcard.service
+  sudo systemctl restart usbip-smartcard.service
+  # Give it a moment, so the reader check below sees what it attached.
+  sleep 5
+  sudo journalctl -u usbip-smartcard.service -b -o cat --since=-10s | sed 's/^/    /'
+fi
+
 step "pcscd"
 # libccid's udev rule (92-libccid.rules) hands CCID readers to the pcscd group,
 # but only on "add". Readers already plugged in when libccid was installed (and

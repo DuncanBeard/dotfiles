@@ -9,7 +9,9 @@
 #  - System (needs root, so not Home Manager): `intune-setup` adds Microsoft's
 #    apt repos and installs Edge, Company Portal, pcscd and the CCID driver,
 #    sets the PAM password policy Intune's compliance check reads, and gives
-#    the logged-in user /dev/uhid for the passkey bridge.
+#    the logged-in user /dev/uhid for the passkey bridge. On Hyper-V VMs it
+#    also installs usbip-smartcard.service, which attaches the smart card
+#    readers the host shares (./intune/usbip-smartcard.sh).
 #    Run it once per machine; it's safe to re-run.
 #  - User (here, applied by `hms`): a fixed OpenSC (see below), registered
 #    with p11-kit for the broker/Company Portal and with NSS for Edge; and
@@ -56,9 +58,22 @@ let
     # opensc-tool for the reader check. Everything else (apt, systemctl, ...)
     # must be the distro's.
     runtimeInputs = [ opensc ];
-    text = builtins.replaceStrings [ "@microsoftKey@" ] [ "${microsoftKey}" ]
+    text = builtins.replaceStrings
+      [ "@microsoftKey@" "@usbipSmartcard@" ]
+      [ "${microsoftKey}" "${usbipSmartcard}" ]
       (builtins.readFile ./intune/intune-setup.sh);
   };
+
+  # Hyper-V VMs: the service script that attaches the host's smart card
+  # readers over USB/IP. intune-setup copies it to /usr/local/libexec, so the
+  # root service never runs from the Nix store (or a path the user owns); it
+  # runs on the distro's bash and usbip. Shellchecked here, since
+  # writeShellApplication would point it at Nix's bash.
+  usbipSmartcard = pkgs.runCommand "usbip-smartcard"
+    { nativeBuildInputs = [ pkgs.shellcheck ]; } ''
+      shellcheck ${./intune/usbip-smartcard.sh}
+      install -m 755 ${./intune/usbip-smartcard.sh} $out
+    '';
 in
 {
   imports = [ ./fido-bridge.nix ];
