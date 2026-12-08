@@ -158,8 +158,8 @@ GNOME settings (dconf, reapplied by every `hms`):
 
 - Pointer acceleration off (`accel-profile` `flat`) for mice, touchpads and
   the TrackPoint. GNOME has no scroll acceleration setting to turn off.
-- Natural (macOS-style) scrolling for mice and touchpads alike. The
-  TrackPoint follows the mouse setting.
+- Natural (macOS-style) scrolling on touchpads only; mouse wheels scroll the
+  traditional way. The TrackPoint follows the mouse setting.
 - Touchpad: tap to click off; right click is a two-finger press, not the
   bottom-right corner.
 - Touchpad scrolling at a quarter speed (`my.libinputConfig.scroll-factor`).

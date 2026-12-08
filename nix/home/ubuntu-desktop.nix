@@ -40,15 +40,16 @@ in
     # "pointingstick"). Settings only shows the mouse one ("Mouse
     # Acceleration"). GNOME has no scroll acceleration setting: libinput moves
     # a fixed amount per wheel click.
-    # Natural (macOS-style) scrolling everywhere, so mouse and touchpad match.
-    # The TrackPoint has no key of its own; it follows the mouse's.
+    # Natural (macOS-style) scrolling on touchpads only; mouse wheels scroll
+    # the traditional way. The TrackPoint has no key of its own; it follows
+    # the mouse's.
     "org/gnome/desktop/peripherals/mouse" = {
       accel-profile = "flat";
-      natural-scroll = true;
+      natural-scroll = false;  # GNOME's default, pinned
     };
     "org/gnome/desktop/peripherals/touchpad" = {
       accel-profile = "flat";
-      natural-scroll = true;  # GNOME's default, pinned so the two stay matched
+      natural-scroll = true;  # GNOME's default, pinned
       # Click by pressing the pad, not by tapping it.
       tap-to-click = false;
       # Right click: press with two fingers, not in the bottom-right corner.
