@@ -43,10 +43,10 @@ in
   # Written with dconf on every hms. Dropping a key here resets it to GNOME's
   # default on the next hms. Changes made in Settings are overwritten.
   dconf.settings = {
-    # No pointer acceleration for mice, touchpads or the TrackPoint (GNOME's
-    # "pointingstick"). Settings only shows the mouse one ("Mouse
-    # Acceleration"). GNOME has no scroll acceleration setting: libinput moves
-    # a fixed amount per wheel click.
+    # No pointer acceleration for mice or the TrackPoint (GNOME's
+    # "pointingstick"); touchpads keep GNOME's default (adaptive). Settings
+    # only shows the mouse one ("Mouse Acceleration"). GNOME has no scroll
+    # acceleration setting: libinput moves a fixed amount per wheel click.
     # Natural (macOS-style) scrolling on touchpads only; mouse wheels scroll
     # the traditional way. The TrackPoint has no key of its own; it follows
     # the mouse's.
@@ -55,7 +55,6 @@ in
       natural-scroll = false;  # GNOME's default, pinned
     };
     "org/gnome/desktop/peripherals/touchpad" = {
-      accel-profile = "flat";
       natural-scroll = true;  # GNOME's default, pinned
       # Click by pressing the pad, not by tapping it.
       tap-to-click = false;
