@@ -247,7 +247,7 @@ then:
 
 ```sh
 ~/.dotfiles/nix/bootstrap.sh   # even if Nix is set up: hms keeps the config it was set up with
-intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pcscd, /dev/uhid (+ USB/IP readers on Hyper-V)
+intune-setup                   # sudo: Microsoft repos, Edge, Company Portal, pcscd, /dev/uhid (+ USB/IP readers on Hyper-V), eng.ms check
 # reboot, then open Company Portal from the app menu and sign in with the badge
 ```
 
@@ -312,6 +312,17 @@ Notes, learned the hard way:
   `journalctl -u usbip-smartcard -b`, `lsusb` and `pcsc_scan`. usbipd has
   no authentication: anything that can reach port 3240 on the host can
   attach a bound reader.
+- **Azure VPN** (for eng.ms and CloudWiki, which show "VPN REQUIRED" off
+  Corpnet): there's no Linux client to set up. The Azure VPN Client for
+  Linux retired on 2026-08-31 (packages.microsoft.com only has an empty
+  4.0.0 `microsoft-azurevpnclient`; `aka.ms/MSFT-AzVPN-Manual-Linux`
+  predates that), `MSFT-AzVPN-Manual` needs Entra ID sign-in, which OpenVPN
+  and strongSwan can't do, and Global Secure Access has no Linux client yet.
+  A Hyper-V VM on the Default Switch is NATed through the Windows host, so
+  connecting `MSFT-AzVPN-Manual` there covers the VM too. `intune-setup`
+  ends by checking `https://eng.ms/` and says which of these applies;
+  check by hand with `curl -s https://eng.ms/ | grep -c 'VPN REQUIRED'`
+  (`0` means through).
 - Debugging: the broker logs to `journalctl --user -b | grep identity-broker`.
   For TLS detail, run it with `systemd-run --user -E GNUTLS_DEBUG_LEVEL=3 ...`;
   for card traffic, point `OPENSC_CONF` at a config with `debug = 9`.

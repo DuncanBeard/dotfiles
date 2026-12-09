@@ -11,7 +11,10 @@
 #    sets the PAM password policy Intune's compliance check reads, and gives
 #    the logged-in user /dev/uhid for the passkey bridge. On Hyper-V VMs it
 #    also installs usbip-smartcard.service, which attaches the smart card
-#    readers the host shares (./intune/usbip-smartcard.sh).
+#    readers the host shares (./intune/usbip-smartcard.sh). It ends by checking
+#    that eng.ms isn't behind "VPN REQUIRED". There's nothing to install for
+#    Azure VPN: the Linux client retired on 2026-08-31, so a VM uses the
+#    Windows host's MSFT-AzVPN-Manual (see the Azure VPN step).
 #    Run it once per machine; it's safe to re-run.
 #  - User (here, applied by `hms`): a fixed OpenSC (see below), registered
 #    with p11-kit for the broker/Company Portal and with NSS for Edge; and

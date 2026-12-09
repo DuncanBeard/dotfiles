@@ -11,7 +11,10 @@ Installs Microsoft Edge, Intune Company Portal and smart card support
 (pcscd, libccid), sets the password policy Intune's compliance check wants,
 sets up /dev/uhid for the passkey bridge. On a Hyper-V VM, it also installs
 usbip-smartcard.service, which attaches the smart card readers the Windows
-host shares with usbipd-win (Share-SmartCardReader there). Then, unless this device is
+host shares with usbipd-win (Share-SmartCardReader there). It checks that
+Engineering Hub (eng.ms) is reachable, i.e. not behind "VPN REQUIRED": a VM
+gets through on the host's Azure VPN (MSFT-AzVPN-Manual); there's no Linux
+Azure VPN client to install. Then, unless this device is
 enrolled: if Company Portal was installed or upgraded since this boot, it
 says to reboot first; otherwise it offers to open Company Portal to enroll.
 OpenSC comes from Home Manager (hms), fixed for IDPrime badges.
@@ -44,6 +47,9 @@ fi
 . /etc/os-release
 [ "${ID:-}" = ubuntu ] || die "Intune on Linux supports Ubuntu only (this is ${ID:-unknown})"
 [ "$(dpkg --print-architecture)" = amd64 ] || die "Intune on Linux is amd64 only"
+# "microsoft" on a Hyper-V VM: smart card readers and Azure VPN come from the
+# Windows host.
+VIRT="$(systemd-detect-virt --vm 2>/dev/null || true)"
 # OpenSC itself is Home Manager's (fixed for IDPrime badges; ../intune.nix):
 # registered with p11-kit for Company Portal and with ~/.pki/nssdb for Edge.
 [ -e "$HOME/.config/pkcs11/modules/opensc-pkcs11.module" ] \
@@ -140,7 +146,7 @@ if [ -e "$HOME/.config/intune/registration.toml" ]; then
 fi
 
 # ---------------------------------------------------------- smart cards
-if [ "$(systemd-detect-virt --vm 2>/dev/null || true)" = microsoft ]; then
+if [ "$VIRT" = microsoft ]; then
   step "Smart card readers from the Hyper-V host (USB/IP)"
   # Hyper-V has no USB passthrough. The host shares readers with usbipd-win
   # (Share-SmartCardReader in the PowerShell profile), and this service
@@ -222,6 +228,29 @@ elif systemctl --user restart fido2-hid-bridge.service; then
   info "fido2-hid-bridge running"
 else
   info "WARNING: fido2-hid-bridge didn't start; see: journalctl --user -u fido2-hid-bridge"
+fi
+
+# ------------------------------------------------------------ Azure VPN
+step "Azure VPN (Engineering Hub, CloudWiki)"
+# eng.ms and the CloudWiki sites only answer Corpnet, Azure VPN
+# (MSFT-AzVPN-Manual/-Auto) and GSA with Private Access; anything else gets a
+# "VPN REQUIRED" page. Nothing to install: the Azure VPN Client for Linux
+# (aka.ms/MSFT-AzVPN-Manual-Linux) retired on 2026-08-31, and
+# packages.microsoft.com only has an empty 4.0.0 microsoft-azurevpnclient.
+# MSFT-AzVPN-* sign in with Entra ID, which OpenVPN and strongSwan can't do,
+# and GSA has no Linux client yet. A Hyper-V VM on the Default Switch is NATed
+# through the host, so it uses the host's Azure VPN. Report only: enrolling
+# doesn't need it.
+if ! eng="$(curl -sS --max-time 15 https://eng.ms/ 2>&1)"; then
+  info "WARNING: couldn't reach https://eng.ms/: $eng"
+elif ! grep -qi 'vpn required' <<<"$eng"; then
+  info "eng.ms is reachable"
+elif [ "$VIRT" = microsoft ]; then
+  info "eng.ms says VPN REQUIRED: connect MSFT-AzVPN-Manual on the Windows host"
+  info "(this VM uses the host's VPN), then reload the page"
+else
+  info "eng.ms says VPN REQUIRED, and Linux has no Azure VPN client any more:"
+  info "use a Dev Box or SAW, or Ubuntu in a Hyper-V VM on a Windows host"
 fi
 
 # ------------------------------------------------------------- enroll
