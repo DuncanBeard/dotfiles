@@ -64,6 +64,33 @@ BeforeAll {
   function oh-my-posh { throw 'Oh My Posh must be mocked during tests.' }
   function rex { throw 'Rex must be mocked during tests.' }
   function npm { throw 'npm must be mocked during tests.' }
+
+  # Stands in for the user32 type the script compiles, so nothing is broadcast.
+  if (-not ('ChezmoiTest.Broadcast' -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+namespace ChezmoiTest {
+  public static class Broadcast {
+    public static List<string> Calls = new List<string>();
+    public static IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult) {
+      Calls.Add(hWnd + ":" + Msg + ":" + lParam + ":" + fuFlags + ":" + uTimeout);
+      lpdwResult = UIntPtr.Zero;
+      return IntPtr.Zero;
+    }
+  }
+}
+"@
+  }
+
+  function New-PiLeftovers {
+    New-Item -ItemType Directory -Path (Join-Path $script:piNodePath 'current'), (Join-Path $script:piInstallPath 'node_modules'), $script:piBinPath -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $script:piNodePath 'current\node.exe') -Value 'node'
+    Set-Content -LiteralPath (Join-Path $script:piInstallPath 'node_modules\pi.js') -Value 'pi'
+    foreach ($file in 'pi', 'pi.cmd', 'pi.ps1', 'pi-launcher.js', 'fd.exe', 'rg.exe') {
+      Set-Content -LiteralPath (Join-Path $script:piBinPath $file) -Value $file
+    }
+  }
 }
 
 Describe 'Windows prerequisite bootstrap' {
@@ -93,8 +120,37 @@ Describe 'Windows prerequisite bootstrap' {
     $script:npmFirstPathEntries = [System.Collections.Generic.List[string]]::new()
     $script:npmExitCode = 0
     $script:npmProvidesCommand = $true
+    $script:originalEnv = @{ LOCALAPPDATA = $env:LOCALAPPDATA; USERPROFILE = $env:USERPROFILE }
+    $root = Join-Path $TestDrive ([guid]::NewGuid())
+    $env:LOCALAPPDATA = Join-Path $root 'Local'
+    $env:USERPROFILE = Join-Path $root 'Profile'
+    New-Item -ItemType Directory -Path $env:LOCALAPPDATA, $env:USERPROFILE -Force | Out-Null
+    $script:piNodePath = Join-Path $env:LOCALAPPDATA 'pi-node'
+    $script:piInstallPath = Join-Path $env:USERPROFILE '.pi\agent\install'
+    $script:piBinPath = Join-Path $env:USERPROFILE '.pi\agent\bin'
+    $script:userPath = 'C:\Tools;%USERPROFILE%\bin;C:\Other'
+    $script:userPathKind = 'ExpandString'
+    $script:registryWrites = [System.Collections.Generic.List[object]]::new()
+    $script:processes = @()
+    $script:leftoversAtNpm = $null
+    $script:pathAtNpm = $null
+    [ChezmoiTest.Broadcast]::Calls.Clear()
+
+    Mock Get-Item {
+      $key = [pscustomobject]@{}
+      $key | Add-Member -MemberType ScriptMethod -Name GetValue -Value { param($name, $default, $options) $script:userPath }
+      $key | Add-Member -MemberType ScriptMethod -Name GetValueKind -Value { param($name) [Microsoft.Win32.RegistryValueKind]$script:userPathKind } -PassThru
+    } -ParameterFilter { $LiteralPath -eq 'HKCU:\Environment' }
+    Mock Set-ItemProperty {
+      $script:registryWrites.Add([pscustomobject]@{ Name = $Name; Value = $Value; Type = $Type })
+    } -ParameterFilter { $LiteralPath -eq 'HKCU:\Environment' }
+    Mock Get-CimInstance { $script:processes } -ParameterFilter { $ClassName -eq 'Win32_Process' }
+    Mock Add-Type { [ChezmoiTest.Broadcast] } -ParameterFilter { $Namespace -eq 'Chezmoi' }
 
     Mock npm {
+      $script:leftoversAtNpm = @($script:piNodePath, $script:piInstallPath, (Join-Path $script:piBinPath 'pi.cmd')) |
+        Where-Object { Test-Path -LiteralPath $_ }
+      $script:pathAtNpm = @($env:Path -split ';')
       $script:npmCalls.Add(@($args))
       $script:npmFirstPathEntries.Add(($env:Path -split ';')[0])
       $script:operations.Add("npm:$($args[2])")
@@ -168,6 +224,9 @@ Describe 'Windows prerequisite bootstrap' {
 
   AfterEach {
     $env:Path = $script:originalPath
+    foreach ($name in $script:originalEnv.Keys) {
+      Set-Item -Path "env:$name" -Value $script:originalEnv[$name]
+    }
     $global:LASTEXITCODE = $script:originalExitCode
   }
 
@@ -345,6 +404,122 @@ Describe 'Windows prerequisite bootstrap' {
 
     $script:npmCalls.Count | Should -Be $ExpectedCalls
     $script:fontCalls.Count | Should -Be 0
+  }
+
+  It 'on Microsoft machines, installs pi with npm before removing the installer copies, then removes them' {
+    New-PiLeftovers
+    $script:userPath = "C:\Tools;%LOCALAPPDATA%\pi-node\current\;%USERPROFILE%\bin;$script:piNodePath;C:\Other"
+    $env:Path = "$script:piNodePath\current;$script:piBinPath;C:\Windows;$env:Path"
+
+    & (New-Bootstrap @{ email = 'user@microsoft.com' })
+
+    $script:npmCalls | Where-Object { $_[2] -eq '@earendil-works/pi-coding-agent' } | Should -Not -BeNullOrEmpty
+    @($script:leftoversAtNpm).Count | Should -Be 3
+    $script:pathAtNpm | Should -Not -Contain $script:piBinPath
+    $script:pathAtNpm | Should -Not -Contain "$script:piNodePath\current"
+    $script:pathAtNpm | Should -Contain 'C:\Windows'
+    Test-Path -LiteralPath $script:piNodePath | Should -BeFalse
+    Test-Path -LiteralPath $script:piInstallPath | Should -BeFalse
+    foreach ($file in 'pi', 'pi.cmd', 'pi.ps1', 'pi-launcher.js') {
+      Test-Path -LiteralPath (Join-Path $script:piBinPath $file) | Should -BeFalse
+    }
+    foreach ($file in 'fd.exe', 'rg.exe') {
+      Test-Path -LiteralPath (Join-Path $script:piBinPath $file) | Should -BeTrue
+    }
+    $script:registryWrites.Count | Should -Be 1
+    $script:registryWrites[0].Name | Should -Be 'Path'
+    $script:registryWrites[0].Value | Should -Be 'C:\Tools;%USERPROFILE%\bin;C:\Other'
+    $script:registryWrites[0].Type | Should -Be 'ExpandString'
+    [ChezmoiTest.Broadcast]::Calls.Count | Should -Be 1
+    [ChezmoiTest.Broadcast]::Calls[0] | Should -Be '65535:26:Environment:2:5000'
+  }
+
+  It 'on Microsoft machines, keeps a pi-node that is in use, warns, and still fixes the user PATH and installs pi' {
+    New-PiLeftovers
+    $script:userPath = "C:\Tools;$script:piNodePath\current;C:\Other"
+    $script:processes = @(
+      [pscustomobject]@{ ExecutablePath = (Join-Path $script:piNodePath 'current\node.exe'); CommandLine = 'node.exe pi' }
+      [pscustomobject]@{ ExecutablePath = 'C:\Windows\explorer.exe'; CommandLine = 'explorer.exe' }
+    )
+
+    $output = & (New-Bootstrap @{ email = 'user@microsoft.com' }) 3>&1
+
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings.Count | Should -Be 1
+    $warnings[0].Message | Should -BeLike "*$script:piNodePath*chezmoi apply*"
+    Test-Path -LiteralPath $script:piNodePath | Should -BeTrue
+    Test-Path -LiteralPath $script:piInstallPath | Should -BeFalse
+    $script:registryWrites.Count | Should -Be 1
+    $script:registryWrites[0].Value | Should -Be 'C:\Tools;C:\Other'
+    [ChezmoiTest.Broadcast]::Calls.Count | Should -Be 1
+    $script:npmCalls | Where-Object { $_[2] -eq '@earendil-works/pi-coding-agent' } | Should -Not -BeNullOrEmpty
+  }
+
+  It 'on Microsoft machines, keeps a managed install and its launchers while a process command line names it' {
+    New-PiLeftovers
+    $script:processes = @(
+      [pscustomobject]@{ ExecutablePath = 'C:\Program Files\nodejs\node.exe'; CommandLine = ($script:piInstallPath.Replace('\', '/').ToUpperInvariant() + '/cli.js') }
+    )
+
+    & (New-Bootstrap @{ email = 'user@microsoft.com' }) 3>$null
+
+    Test-Path -LiteralPath $script:piInstallPath | Should -BeTrue
+    Test-Path -LiteralPath (Join-Path $script:piBinPath 'pi.cmd') | Should -BeTrue
+    Test-Path -LiteralPath $script:piNodePath | Should -BeFalse
+  }
+
+  It 'on Microsoft machines, is not blocked by processes in sibling directories that share a name prefix' {
+    New-PiLeftovers
+    $script:processes = @(
+      [pscustomobject]@{ ExecutablePath = "$script:piNodePath`2\current\node.exe"; CommandLine = "$script:piNodePath`2\current\node.exe pi" }
+      [pscustomobject]@{ ExecutablePath = 'C:\Program Files\nodejs\node.exe'; CommandLine = "node.exe $script:piInstallPath`2\cli.js" }
+    )
+
+    $output = & (New-Bootstrap @{ email = 'user@microsoft.com' }) 3>&1
+
+    @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count | Should -Be 0
+    Test-Path -LiteralPath $script:piNodePath | Should -BeFalse
+    Test-Path -LiteralPath $script:piInstallPath | Should -BeFalse
+    foreach ($file in 'pi', 'pi.cmd', 'pi.ps1', 'pi-launcher.js') {
+      Test-Path -LiteralPath (Join-Path $script:piBinPath $file) | Should -BeFalse
+    }
+  }
+
+  It 'on Microsoft machines, removes nothing and writes no PATH when npm fails to install pi' {
+    New-PiLeftovers
+    $script:userPath = "C:\Tools;$script:piNodePath\current"
+    $script:npmExitCode = 1
+
+    { & (New-Bootstrap @{ email = 'user@microsoft.com' }) } | Should -Throw '*npm failed to install*'
+
+    Test-Path -LiteralPath $script:piNodePath | Should -BeTrue
+    Test-Path -LiteralPath $script:piInstallPath | Should -BeTrue
+    Test-Path -LiteralPath (Join-Path $script:piBinPath 'pi.cmd') | Should -BeTrue
+    $script:registryWrites.Count | Should -Be 0
+    [ChezmoiTest.Broadcast]::Calls.Count | Should -Be 0
+  }
+
+  It 'on Microsoft machines, writes and broadcasts nothing when no installer copy is left' {
+    $script:npmCommands = @($npmSpecs.command)
+
+    & (New-Bootstrap @{ email = 'user@microsoft.com' })
+
+    $script:registryWrites.Count | Should -Be 0
+    [ChezmoiTest.Broadcast]::Calls.Count | Should -Be 0
+    Should -Invoke Get-CimInstance -Times 0 -Exactly
+  }
+
+  It 'leaves installer copies of pi alone on non-Microsoft machines' {
+    New-PiLeftovers
+    $script:userPath = "C:\Tools;$script:piNodePath\current"
+
+    & $bootstrap
+
+    Test-Path -LiteralPath $script:piNodePath | Should -BeTrue
+    Test-Path -LiteralPath $script:piInstallPath | Should -BeTrue
+    Test-Path -LiteralPath (Join-Path $script:piBinPath 'pi.cmd') | Should -BeTrue
+    $script:registryWrites.Count | Should -Be 0
+    [ChezmoiTest.Broadcast]::Calls.Count | Should -Be 0
   }
 
   It 'accepts already-installed packages, skips existing fonts, and rechecks on later runs' {

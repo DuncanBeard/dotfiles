@@ -116,11 +116,29 @@ if (-not (Get-Command oh-my-posh -ErrorAction SilentlyContinue)) {
 
 # Global npm packages (npmMicrosoft). Node.js LTS goes first on PATH so its npm
 # is used, not pi's own Node (pi-node), which this process may find first.
+# pi.dev's installer copies of pi would also satisfy the command check below,
+# so they are taken off this process's PATH too.
 $nodeDirectory = Join-Path $env:ProgramFiles 'nodejs'
 if (-not (Test-Path -LiteralPath (Join-Path $nodeDirectory 'npm.cmd'))) {
   throw "npm is not in $nodeDirectory after installing OpenJS.NodeJS.LTS. Check its installation."
 }
 $env:Path = "$nodeDirectory;$env:Path"
+
+$piNodeDirectory = (Join-Path $env:LOCALAPPDATA 'pi-node').TrimEnd('\')
+$piManagedInstall = (Join-Path $env:USERPROFILE '.pi\agent\install').TrimEnd('\')
+$piBinDirectory = (Join-Path $env:USERPROFILE '.pi\agent\bin').TrimEnd('\')
+
+function Test-PathEntry {
+  param([string]$Entry, [string]$Directory, [switch]$IncludeChildren)
+  $expanded = [Environment]::ExpandEnvironmentVariables($Entry).Trim().TrimEnd('\')
+  $expanded -eq $Directory -or
+    ($IncludeChildren -and $expanded.StartsWith("$Directory\", [StringComparison]::OrdinalIgnoreCase))
+}
+
+# pi's own shell tool prepends its bin directory, which holds the launcher.
+$env:Path = (@($env:Path -split ';') | Where-Object {
+  -not (Test-PathEntry $_ $piNodeDirectory -IncludeChildren) -and -not (Test-PathEntry $_ $piBinDirectory)
+}) -join ';'
 
 $npmPackages = @(
 {{- range .packages.windows.npmMicrosoft }}
@@ -141,6 +159,56 @@ foreach ($package in $npmPackages) {
   }
   if (-not (Get-Command $package.Command -ErrorAction SilentlyContinue)) {
     throw "npm installed $($package.Name), but $($package.Command) is not on PATH."
+  }
+}
+
+# Remove pi.dev's installer copies of pi, only now so a failed npm install
+# leaves the old pi working. pi-node leaves the user PATH even when its
+# directory can't be deleted yet: that is what makes new terminals use the npm
+# pi. The registry is written directly because [Environment]::SetEnvironmentVariable
+# turns REG_EXPAND_SZ into REG_SZ and setx truncates at 1024 characters.
+$userEnvironment = Get-Item -LiteralPath 'HKCU:\Environment'
+$userPath = $userEnvironment.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+if ($userPath) {
+  $userPathEntries = @($userPath -split ';')
+  $keptEntries = @($userPathEntries | Where-Object { -not (Test-PathEntry $_ $piNodeDirectory -IncludeChildren) })
+  if ($keptEntries.Count -ne $userPathEntries.Count) {
+    Write-Host "Removing $piNodeDirectory from the user PATH"
+    Set-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -Value ($keptEntries -join ';') -Type $userEnvironment.GetValueKind('Path').ToString()
+    $broadcast = Add-Type -Namespace Chezmoi -Name EnvironmentBroadcast -PassThru -MemberDefinition @'
+[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+    $broadcastResult = [UIntPtr]::Zero
+    # HWND_BROADCAST, WM_SETTINGCHANGE, SMTO_ABORTIFHUNG: new terminals see the change without signing out.
+    [void]$broadcast::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$broadcastResult)
+  }
+}
+
+$piDirectories = @($piNodeDirectory, $piManagedInstall) | Where-Object { Test-Path -LiteralPath $_ }
+if ($piDirectories) {
+  $processes = @(Get-CimInstance -ClassName Win32_Process)
+}
+$removedManagedInstall = $false
+foreach ($directory in $piDirectories) {
+  $inUse = $processes | Where-Object {
+    "$($_.ExecutablePath)".StartsWith("$directory\", [StringComparison]::OrdinalIgnoreCase) -or
+      "$($_.CommandLine)".Replace('/', '\').IndexOf("$directory\", [StringComparison]::OrdinalIgnoreCase) -ge 0
+  }
+  if ($inUse) {
+    Write-Warning "$directory is in use, so it was not removed. Close pi and run chezmoi apply again."
+    continue
+  }
+  Write-Host "Removing $directory"
+  Remove-Item -LiteralPath $directory -Recurse -Force
+  if ($directory -eq $piManagedInstall) {
+    $removedManagedInstall = $true
+  }
+}
+
+if ($removedManagedInstall) {
+  foreach ($launcher in 'pi', 'pi.cmd', 'pi.ps1', 'pi-launcher.js') {
+    Remove-Item -LiteralPath (Join-Path $piBinDirectory $launcher) -Force -ErrorAction SilentlyContinue
   }
 }
 {{- end }}

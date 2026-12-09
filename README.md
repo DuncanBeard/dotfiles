@@ -47,10 +47,18 @@ before updating configuration files on every `chezmoi apply`.
   configured email does not end in `@microsoft.com` (case-insensitive).
 - Packages under `wingetMicrosoft` (.NET 10 SDK, Node.js LTS) are installed
   only when it does. On those machines, npm packages under `npmMicrosoft`
-  (TypeScript, for `tsc`) are then installed globally with Node.js LTS's npm
-  (`C:\Program Files\nodejs`, put first on PATH so pi's own Node isn't used),
-  only when their command is missing. They are not upgraded; use
-  `npm update -g` separately.
+  (TypeScript, for `tsc`, and pi, for `pi`) are then installed globally with
+  Node.js LTS's npm (`C:\Program Files\nodejs`, put first on PATH so pi's own
+  Node isn't used), only when their command is missing. pi.dev's installer
+  copies of pi are taken off the script's PATH first so they don't count as
+  already installed. Once pi is installed, those copies are removed: the
+  `%LOCALAPPDATA%\pi-node` directory and its user PATH entry, and the managed
+  install in `~\.pi\agent\install` with its `pi`, `pi.cmd`, `pi.ps1` and
+  `pi-launcher.js` launchers (pi's `fd.exe` and `rg.exe` stay). A directory
+  that a running process uses is left in place with a warning; close pi and
+  run `chezmoi apply` again. The user PATH entry goes either way. TypeScript is
+  not upgraded (use `npm update -g` separately); pi upgrades itself with
+  `pi update`.
 - Sources under `wingetSources` (rex) are added with `--explicit` if missing.
   Adding a source needs administrator rights, so the first apply on a machine
   shows one UAC prompt; later applies find the source and do not elevate.
@@ -114,11 +122,12 @@ The [managed profile](./dot_powershell/profile.ps1.tmpl) saves history under
 in `@microsoft.com` (case-insensitive), otherwise under
 `$HOME\OneDrive\PowerShell\history.txt`.
 
-On `@microsoft.com` machines the profile also sets `PI_LEGACY_INSTALL=1`. Microsoft's
-npm feed lags pi.dev releases, so Pi's default managed installer fails with 404s;
-legacy mode installs the feed's latest Pi with npm instead. `pi update` targets
-pi.dev's newest release, which the feed may not have yet, so update with
-`npm install -g --ignore-scripts @earendil-works/pi-coding-agent` instead.
+On `@microsoft.com` machines the profile also sets `PI_LEGACY_INSTALL=1`. chezmoi
+installs pi there (see Windows bootstrap), so the variable only matters if someone
+runs pi.dev's installer anyway: Microsoft's npm feed lags pi.dev releases, so its
+default managed install fails with 404s, and legacy mode installs with npm
+instead of creating a managed install. The next `chezmoi apply` removes
+whatever that installer leaves behind.
 
 To get PowerShell to use the .posh folder:
 1. `$profile | select *` to get all $profile locations
