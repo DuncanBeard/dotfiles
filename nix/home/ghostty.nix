@@ -27,6 +27,7 @@
 
       copy-on-select = "clipboard";
       clipboard-paste-protection = false;
+      mouse-scroll-multiplier = 0.5;
     };
   };
 }
