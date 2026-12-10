@@ -7,6 +7,8 @@ $personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personali
 $mouse = 'HKCU:\Control Panel\Mouse'
 $desktopIcons = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel'
 $thisPC = '{20D04FE0-3AEA-1069-A2D8-08002B30309D}'
+# An empty per-user override of the Windows 11 context menu handler brings back the classic menu.
+$classicContextMenu = 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32'
 
 $settings = @(
   # Mouse acceleration ("Enhance pointer precision") off
@@ -30,6 +32,9 @@ $settings = @(
 
   # Desktop: show This PC
   @{ Path = $desktopIcons; Name = $thisPC; Value = 0; Type = 'DWord'; Applies = 'Explorer' }
+
+  # Explorer: classic right-click menu, no "Show more options"
+  @{ Path = $classicContextMenu; Name = '(default)'; Value = ''; Type = 'String'; Applies = 'Explorer' }
 
   # Dark mode, transparency off
   @{ Path = $personalize; Name = 'AppsUseLightTheme'; Value = 0; Type = 'DWord'; Applies = 'Explorer' }
@@ -66,7 +71,7 @@ public static extern bool SystemParametersInfo(uint action, uint param, int[] va
 }
 
 if ($changed.Contains('Explorer')) {
-  Write-Host 'Restarting Explorer to apply taskbar and theme settings'
+  Write-Host 'Restarting Explorer to apply taskbar, context menu, and theme settings'
   Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 2
   if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {

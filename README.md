@@ -96,9 +96,12 @@ runs after files are applied, and again whenever the script changes. It sets:
 - This PC shown on the desktop; desktop icons auto arranged and sorted by name
   (applied to the live desktop view, since Explorer overwrites its registry state).
 - Dark mode for apps and Windows, transparency off.
+- Classic Explorer right-click menu instead of the Windows 11 menu with
+  "Show more options" (an empty per-user `InprocServer32` override for
+  `{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}`).
 
-Only values that differ are written. Explorer restarts only when a taskbar or
-theme value changed.
+Only values that differ are written. Explorer restarts only when a taskbar,
+context menu, or theme value changed.
 
 Validate the bootstrap and profile templates without installing anything using Pester 5:
 

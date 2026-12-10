@@ -45,7 +45,7 @@ namespace ChezmoiWindowsSettings {
   $personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
   $mouse = 'HKCU:\Control Panel\Mouse'
   $desktopIcons = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel'
-
+  $classicContextMenu = 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32'
   $expected = @{
     "$mouse|MouseSpeed" = '0'
     "$mouse|MouseThreshold1" = '0'
@@ -60,6 +60,7 @@ namespace ChezmoiWindowsSettings {
     "$advanced|ShowTaskViewButton" = 0
     "$search|SearchboxTaskbarMode" = 0
     "$desktopIcons|{20D04FE0-3AEA-1069-A2D8-08002B30309D}" = 0
+    "$classicContextMenu|(default)" = ''
     "$personalize|AppsUseLightTheme" = 0
     "$personalize|SystemUsesLightTheme" = 0
     "$personalize|EnableTransparency" = 0
@@ -154,6 +155,19 @@ Describe 'Windows settings' {
 
     Should -Invoke New-Item -Times 1 -Exactly -ParameterFilter { $Path -eq $desktopIcons }
     $script:registry["$desktopIcons|{20D04FE0-3AEA-1069-A2D8-08002B30309D}"] | Should -Be 0
+  }
+
+  It 'restores the classic context menu and restarts Explorer when its key does not exist' {
+    foreach ($key in $expected.Keys) { $script:registry[$key] = $expected[$key] }
+    $script:registry.Remove("$classicContextMenu|(default)")
+    Mock Test-Path { $false } -ParameterFilter { $Path -eq $classicContextMenu }
+
+    & $settingsScript
+
+    Should -Invoke New-Item -Times 1 -Exactly -ParameterFilter { $Path -eq $classicContextMenu }
+    @($script:writes) | Should -Be @("$classicContextMenu|(default)")
+    $script:registry["$classicContextMenu|(default)"] | Should -BeExactly ''
+    $script:explorerStops | Should -Be 1
   }
 
   It 'arranges desktop icons by name without restarting Explorer when only that differs' {
