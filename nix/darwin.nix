@@ -4,6 +4,7 @@
 { self, pkgs, ... }:
 {
   nixpkgs.config.allowUnfree = true;
+  nixpkgs.overlays = [ self.overlays.default ];  # ./overlay.nix
 
   # List packages installed in system profile. To search by name, run:
   # $ nix search nixpkgs <name>

@@ -1,4 +1,5 @@
 README.md
+AGENTS.md
 bootstrap.ps1
 nix
 {{- /* Home Manager writes this marker (nix/home/common.nix) on machines that

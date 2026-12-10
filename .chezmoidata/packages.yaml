@@ -6,10 +6,12 @@ packages:
     winget:
       - 7zip.7zip
       - AgileBits.1Password
+      - ajeetdsouza.zoxide
       - Git.Git
       - Greenshot.Greenshot
       - Helm.Helm
       - JanDeDobbeleer.OhMyPosh
+      - junegunn.fzf
       - Kubernetes.kustomize
       - Kubernetes.kubectl
       - Derailed.k9s
@@ -56,6 +58,11 @@ packages:
         command: tsc
       - name: "@earendil-works/pi-coding-agent"
         command: pi
+    # PowerShell Gallery modules, installed for the current user into
+    # PowerShell 7's module path when missing. Never upgraded; use
+    # `Update-PSResource` separately.
+    psModules:
+      - PSFzf
     # Extra winget sources, each registered (needs admin, so one UAC prompt)
     # only when missing. Added --explicit, so winget never searches them
     # unless asked.

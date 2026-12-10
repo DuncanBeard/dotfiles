@@ -15,9 +15,91 @@ Set-PSReadlineKeyHandler -Key DownArrow -Function HistorySearchForward
 Set-PSReadlineKeyHandler -Key Tab -Function MenuComplete
 # Set-PSReadlineKeyHandler -Key Tab -Function AcceptSuggestion
 Set-PSReadLineOption -HistorySavePath "$HOME\{{ if hasSuffix "@microsoft.com" (lower .email) }}OneDrive - Microsoft{{ else }}OneDrive{{ end }}\PowerShell\history.txt"
+
+# PSFzf: Ctrl+T fuzzy-finds files into the command line, Ctrl+R fuzzy-searches history.
+if (Get-Command fzf -ErrorAction SilentlyContinue) {
+  Import-Module PSFzf -ErrorAction SilentlyContinue
+  if (Get-Module PSFzf) {
+    Set-PsFzfOption -PSReadlineChordProvider 'Ctrl+t' -PSReadlineChordReverseHistory 'Ctrl+r'
+  }
+}
+
+# zoxide (z / zi). zi uses fzf for interactive selection. zoxide records
+# directories from a prompt hook, so this comes after oh-my-posh sets the prompt.
+if (Get-Command zoxide -ErrorAction SilentlyContinue) {
+  Invoke-Expression (& { (zoxide init powershell | Out-String) })
+}
 {{- if hasSuffix "@microsoft.com" (lower .email) }}
 
 # Microsoft's npm feed lags pi.dev releases, so Pi's default managed install fails with 404s.
 # Legacy mode installs the feed's latest Pi with npm instead.
 $env:PI_LEGACY_INSTALL = "1"
+
+# Shares this PC's USB smart card readers with Hyper-V VMs over USB/IP
+# (usbipd-win), for smart card sign-in in the Ubuntu Intune VM. The VM attaches
+# them itself: intune-setup installs usbip-smartcard.service there (see
+# nix/README.md). Installs usbipd-win if missing. Binding needs admin (one UAC
+# prompt) and lasts across reboots, so run it once per reader. A bound reader
+# keeps working here until a VM attaches it; while attached, only the VM has it.
+# Undo: usbipd unbind --hardware-id <VID:PID>, or usbipd unbind --all.
+function Share-SmartCardReader {
+  [CmdletBinding()]
+  param(
+    # VID:PID of the readers to share (default: every USB smart card reader
+    # plugged in, built-in ones included)
+    [ValidatePattern('^[0-9a-fA-F]{4}:[0-9a-fA-F]{4}$')]
+    [string[]]$HardwareId
+  )
+
+  if (-not (Get-Command usbipd -ErrorAction SilentlyContinue)) {
+    Write-Host 'Installing usbipd-win'
+    winget install --id dorssel.usbipd-win --exact --source winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+    if ($LASTEXITCODE -ne 0) {
+      throw "winget failed to install usbipd-win with exit code $LASTEXITCODE."
+    }
+    # The installer updates the registry PATH, not this session's.
+    $env:Path = [Environment]::ExpandEnvironmentVariables((@(
+      $env:Path
+      [Environment]::GetEnvironmentVariable('Path', 'Machine')
+      [Environment]::GetEnvironmentVariable('Path', 'User')
+    ) -join ';'))
+  }
+  $usbipd = (Get-Command usbipd -ErrorAction Stop).Source
+
+  if (-not $HardwareId) {
+    $HardwareId = @(Get-PnpDevice -Class SmartCardReader -PresentOnly -ErrorAction SilentlyContinue |
+      ForEach-Object {
+        if ($_.InstanceId -match '^USB\\VID_([0-9A-F]{4})&PID_([0-9A-F]{4})') {
+          "$($Matches[1]):$($Matches[2])".ToLowerInvariant()
+        }
+      } | Sort-Object -Unique)
+    if (-not $HardwareId) {
+      throw 'No USB smart card reader is plugged in.'
+    }
+  }
+  $HardwareId = @($HardwareId | ForEach-Object { $_.ToLowerInvariant() })
+
+  # Skip readers already shared (state Shared, Shared (forced) or Attached).
+  # -cmatch, since "Not shared" would match case-insensitively.
+  $listed = & $usbipd list
+  $toBind = @($HardwareId | Where-Object {
+    $id = [regex]::Escape($_)
+    -not ($listed | Where-Object { $_ -match "^\S+\s+$id\s" -and $_ -cmatch '\s(Shared|Attached)' })
+  })
+  if ($toBind) {
+    Write-Host "Sharing $($toBind -join ', ') (requires administrator)"
+    $command = ($toBind | ForEach-Object {
+      "& '$usbipd' bind --hardware-id $_; if (`$LASTEXITCODE) { exit `$LASTEXITCODE }"
+    }) -join "`n"
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -Wait -PassThru `
+      -ArgumentList '-NoProfile', '-EncodedCommand', $encoded
+    if ($process.ExitCode -ne 0) {
+      throw "usbipd bind failed with exit code $($process.ExitCode)."
+    }
+  } else {
+    Write-Host "Already shared: $($HardwareId -join ', ')"
+  }
+  & $usbipd list
+}
 {{- end }}

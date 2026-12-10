@@ -77,6 +77,9 @@ before updating configuration files on every `chezmoi apply`.
   may still require elevation.
 - After installing Oh My Posh, missing FiraCode and Hack Nerd Fonts are installed
   with `oh-my-posh font install`. Font families are checked again after installation.
+- PowerShell modules under `psModules` (PSFzf) are installed from the PowerShell
+  Gallery for the current user, with `pwsh` so they land in PowerShell 7's module
+  path, only when missing. They are not upgraded; use `Update-PSResource` separately.
 - Installation failures stop the apply before configuration files are updated.
   A later apply retries, including when a previously installed package is removed.
 
@@ -131,6 +134,25 @@ runs pi.dev's installer anyway: Microsoft's npm feed lags pi.dev releases, so it
 default managed install fails with 404s, and legacy mode installs with npm
 instead of creating a managed install. The next `chezmoi apply` removes
 whatever that installer leaves behind.
+
+Also on `@microsoft.com` machines: `Share-SmartCardReader` shares USB smart card
+readers with Hyper-V VMs over USB/IP, for badge sign-in in the Ubuntu Intune VM.
+It installs [usbipd-win](https://github.com/dorssel/usbipd-win) if missing and
+runs `usbipd bind` for every plugged-in USB smart card reader (or only
+`-HardwareId 076b:3031`, ...), behind one UAC prompt. Run it once per reader:
+binding survives reboots. The VM attaches the readers itself (`intune-setup`; see
+[nix/README.md](./nix/README.md#intune-enrollment)). A built-in reader is shared
+too; while the VM holds a reader, Windows can't use it. Undo with
+`usbipd unbind --hardware-id <VID:PID>`.
+
+The profile sets up fzf and zoxide when they're installed:
+
+- Ctrl+T fuzzy-finds a file into the command line and Ctrl+R fuzzy-searches
+  history (PSFzf). Up/Down stay the prefix history search.
+- `z <name>` jumps to the best-matching directory you've visited, and `zi` picks
+  one with fzf. zoxide learns directories as you `cd`, so it starts out empty.
+- `Invoke-FuzzySetLocation [dir]` (PSFzf) picks any directory below `dir`, visited
+  or not.
 
 To get PowerShell to use the .posh folder:
 1. `$profile | select *` to get all $profile locations

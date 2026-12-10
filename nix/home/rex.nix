@@ -35,5 +35,15 @@ in
     };
 
     services.rex.enable = cfg.server;
+
+    # zsh completion, generated at build time from the installed rex and put in
+    # ~/.nix-profile/share/zsh/site-functions, which HM's zsh puts on fpath.
+    home.packages = [
+      (pkgs.runCommand "rex-zsh-completion" { } ''
+        mkdir -p $out/share/zsh/site-functions
+        ${lib.getExe config.programs.rex.package} completion zsh \
+          > $out/share/zsh/site-functions/_rex
+      '')
+    ];
   };
 }

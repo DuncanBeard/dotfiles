@@ -1,0 +1,211 @@
+--- a/src/apprt/gtk/class/surface.zig
++++ b/src/apprt/gtk/class/surface.zig
+@@ -679,6 +679,16 @@
+         /// True when we have a precision scroll in progress
+         precision_scroll: bool = false,
+ 
++        /// Touchscreen drag state (see touchDragBegin). touch_scrolling is
++        /// true once the finger has moved far enough that the touch is a
++        /// scroll rather than a tap. touch_last_y is the drag offset already
++        /// turned into scrolling. touch_focus_only is true when the touch
++        /// started on an unfocused surface, so a tap only focuses it (as a
++        /// mouse click does).
++        touch_scrolling: bool = false,
++        touch_last_y: f64 = 0,
++        touch_focus_only: bool = false,
++
+         /// True when the child has exited.
+         child_exited: bool = false,
+ 
+@@ -1818,6 +1828,9 @@
+         // Initialize some private fields so they aren't undefined
+         priv.rt_surface = .{ .surface = self };
+         priv.precision_scroll = false;
++        priv.touch_scrolling = false;
++        priv.touch_last_y = 0;
++        priv.touch_focus_only = false;
+         priv.cursor_pos = .{ .x = 0, .y = 0 };
+         priv.mouse_shape = .text;
+         priv.mouse_hidden = false;
+@@ -2929,6 +2942,9 @@
+     ) callconv(.c) void {
+         const event = gesture.as(gtk.EventController).getCurrentEvent() orelse return;
+ 
++        // Touchscreen input is handled by touchDragBegin and friends.
++        if (isTouchEvent(event)) return;
++
+         // Bell stops ringing if any mouse button is pressed.
+         self.setBellRinging(false);
+ 
+@@ -3006,6 +3022,9 @@
+     ) callconv(.c) void {
+         const event = gesture.as(gtk.EventController).getCurrentEvent() orelse return;
+ 
++        // Touchscreen input is handled by touchDragEnd.
++        if (isTouchEvent(event)) return;
++
+         const priv = self.private();
+         const surface = priv.core_surface orelse return;
+         const gtk_mods = event.getModifierState();
+@@ -3045,6 +3064,133 @@
+         }
+     }
+ 
++    /// True for touchscreen events. GestureClick also handles touch
++    /// sequences, but on a touchscreen there's no pointer motion, so its
++    /// press and release would be reported at the last mouse position.
++    fn isTouchEvent(event: *gdk.Event) bool {
++        return switch (event.getEventType()) {
++            .touch_begin, .touch_update, .touch_end, .touch_cancel => true,
++            else => if (event.getDevice()) |device|
++                device.getSource() == .touchscreen
++            else
++                false,
++        };
++    }
++
++    /// How far (in widget pixels) a finger must move before a touch becomes a
++    /// scroll instead of a tap.
++    const touch_tap_threshold: f64 = 8;
++
++    /// Move the terminal's cursor position to a touch point, as a mouse would
++    /// be. Scroll reports (mouse reporting) and tap clicks use it.
++    fn touchMoveCursor(self: *Self, x: f64, y: f64, mods: input.Mods) void {
++        const priv = self.private();
++        const scaled = self.scaledCoordinates(x, y);
++        priv.cursor_pos = .{
++            .x = @floatCast(scaled.x),
++            .y = @floatCast(scaled.y),
++        };
++        const surface = priv.core_surface orelse return;
++        surface.cursorPosCallback(priv.cursor_pos, mods) catch |err| {
++            log.warn("error in cursor pos callback err={}", .{err});
++        };
++    }
++
++    fn touchMods(gesture: *gtk.GestureDrag) input.Mods {
++        const event = gesture.as(gtk.EventController).getCurrentEvent() orelse return .{};
++        return gtk_key.translateMods(event.getModifierState());
++    }
++
++    fn touchDragBegin(
++        gesture: *gtk.GestureDrag,
++        x: f64,
++        y: f64,
++        self: *Self,
++    ) callconv(.c) void {
++        const priv = self.private();
++        self.setBellRinging(false);
++
++        priv.touch_scrolling = false;
++        priv.touch_last_y = 0;
++
++        // Like a mouse click, a touch on an unfocused surface only focuses it.
++        const widget = priv.render_surface.as(gtk.Widget);
++        priv.touch_focus_only = widget.hasFocus() == 0;
++        if (priv.touch_focus_only) _ = widget.grabFocus();
++
++        self.touchMoveCursor(x, y, touchMods(gesture));
++    }
++
++    fn touchDragUpdate(
++        gesture: *gtk.GestureDrag,
++        _: f64,
++        offset_y: f64,
++        self: *Self,
++    ) callconv(.c) void {
++        const priv = self.private();
++
++        if (!priv.touch_scrolling) {
++            var offset_x: f64 = 0;
++            _ = gesture.getOffset(&offset_x, null);
++            if (@abs(offset_x) < touch_tap_threshold and
++                @abs(offset_y) < touch_tap_threshold) return;
++
++            // It's a scroll. Claim the touch so no other gesture acts on it.
++            priv.touch_scrolling = true;
++            _ = gesture.as(gtk.Gesture).setState(.claimed);
++        }
++
++        const surface = priv.core_surface orelse return;
++        const dy = offset_y - priv.touch_last_y;
++        priv.touch_last_y = offset_y;
++        if (dy == 0) return;
++
++        // The content follows the finger: dragging down scrolls up (positive
++        // in scrollCallback), one pixel per pixel. Vertical only, like the
++        // scrollback. With mouse reporting on, this sends wheel events at
++        // the touch start point.
++        const scaled = self.scaledCoordinates(0, dy);
++        surface.scrollCallback(0, scaled.y, .{ .precision = true }) catch |err| {
++            log.warn("error in scroll callback err={}", .{err});
++        };
++    }
++
++    fn touchDragEnd(
++        gesture: *gtk.GestureDrag,
++        _: f64,
++        _: f64,
++        self: *Self,
++    ) callconv(.c) void {
++        const priv = self.private();
++        const was_scrolling = priv.touch_scrolling;
++        priv.touch_scrolling = false;
++        if (was_scrolling or priv.touch_focus_only) return;
++
++        // drag-end also fires when the touch is cancelled (another gesture
++        // claimed it); only a lifted finger is a tap.
++        const event = gesture.as(gtk.EventController).getCurrentEvent() orelse return;
++        if (event.getEventType() != .touch_end) return;
++
++        // A tap: a left click at the touch point.
++        const surface = priv.core_surface orelse return;
++        const mods = gtk_key.translateMods(event.getModifierState());
++        _ = surface.mouseButtonCallback(.press, .left, mods) catch |err| {
++            log.warn("error in mouse button callback err={}", .{err});
++            return;
++        };
++        const consumed = surface.mouseButtonCallback(.release, .left, mods) catch |err| {
++            log.warn("error in mouse button callback err={}", .{err});
++            return;
++        };
++
++        // As gcMouseUp does for a click.
++        if (!consumed and !surface.hasSelection()) {
++            if (!self.showOnScreenKeyboard(event)) {
++                log.warn("failed to activate the on-screen keyboard", .{});
++            }
++        }
++    }
++
+     fn ecMouseMotion(
+         ec: *gtk.EventControllerMotion,
+         x: f64,
+@@ -3961,6 +4107,9 @@
+             class.bindTemplateCallback("key_released", &ecKeyReleased);
+             class.bindTemplateCallback("mouse_down", &gcMouseDown);
+             class.bindTemplateCallback("mouse_up", &gcMouseUp);
++            class.bindTemplateCallback("touch_drag_begin", &touchDragBegin);
++            class.bindTemplateCallback("touch_drag_update", &touchDragUpdate);
++            class.bindTemplateCallback("touch_drag_end", &touchDragEnd);
+             class.bindTemplateCallback("mouse_motion", &ecMouseMotion);
+             class.bindTemplateCallback("mouse_leave", &ecMouseLeave);
+             class.bindTemplateCallback("scroll_vertical", &ecMouseScrollVertical);
+--- a/src/apprt/gtk/ui/1.0/surface.blp
++++ b/src/apprt/gtk/ui/1.0/surface.blp
+@@ -72,6 +72,15 @@
+       released => $mouse_up();
+       button: 0;
+     }
++
++    // Touchscreen: a drag scrolls, a tap clicks. GestureClick above ignores
++    // touch events so they aren't reported as clicks at a stale position.
++    GestureDrag {
++      drag-begin => $touch_drag_begin();
++      drag-update => $touch_drag_update();
++      drag-end => $touch_drag_end();
++      touch-only: true;
++    }
+   };
+ 
+   [overlay]

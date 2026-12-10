@@ -213,6 +213,30 @@ if ($removedManagedInstall) {
 }
 {{- end }}
 
+# PowerShell Gallery modules (psModules), for the PowerShell 7 profile. Installed
+# with pwsh, since chezmoi may run this script in Windows PowerShell, whose
+# CurrentUser module path PowerShell 7 does not load. -TrustRepository trusts
+# PSGallery for this install only.
+$psModules = @(
+{{- range .packages.windows.psModules }}
+  {{ . | quote }}
+{{- end }}
+)
+
+foreach ($module in $psModules) {
+  pwsh -NoLogo -NoProfile -NonInteractive -Command {
+    $ErrorActionPreference = 'Stop'
+    if (-not (Get-Module -ListAvailable -Name $args[0])) {
+      Write-Host "Installing $($args[0]) from the PowerShell Gallery"
+      Install-PSResource -Name $args[0] -Repository PSGallery -Scope CurrentUser -TrustRepository
+    }
+  } -args $module
+  $exitCode = $LASTEXITCODE
+  if ($exitCode -ne 0) {
+    throw "PowerShell failed to install module $module with exit code $exitCode."
+  }
+}
+
 Add-Type -AssemblyName System.Drawing
 
 function Get-InstalledFontFamilies {

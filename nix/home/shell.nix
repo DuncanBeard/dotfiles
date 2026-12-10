@@ -23,6 +23,33 @@ in
   home.file = lib.genAttrs [ ".nvm/nvm.sh" ".nvm/nvm-exec" ".nvm/bash_completion" ]
     (path: { source = "${nvm}/${baseNameOf path}"; force = true; });
 
+  # ------------------------------------------------------------ history
+  # Atuin: Ctrl+R opens a fuzzy search over a SQLite history that also keeps
+  # each command's directory, exit code and duration. Up/Down stay as the
+  # prefix search set up below. Old history: `atuin import auto` (once).
+  programs.atuin = {
+    enable = true;
+    flags = [ "--disable-up-arrow" ];
+  };
+
+  # fzf: Ctrl+T (files) and Alt+C (cd). Its Ctrl+R is off (empty command)
+  # so atuin keeps that key. fd lists the candidates (fast, skips .gitignore'd
+  # files); bat previews files.
+  programs.fzf = {
+    enable = true;
+    historyWidget.command = "";
+    defaultCommand = "${lib.getExe pkgs.fd} --type f --hidden --exclude .git";
+    fileWidget.command = "${lib.getExe pkgs.fd} --type f --hidden --exclude .git";
+    fileWidget.options = [ "--preview '${lib.getExe pkgs.bat} --color=always --style=numbers --line-range=:300 {}'" ];
+    changeDirWidget.command = "${lib.getExe pkgs.fd} --type d --hidden --exclude .git";
+  };
+
+  # zoxide: `z foo` jumps to the most frecent dir matching foo, `zi` picks
+  # with fzf. Plain `cd` is left alone.
+  programs.zoxide.enable = true;
+
+  programs.bat.enable = true;
+
   # ------------------------------------------------------------------ zsh
   programs.zsh = {
     enable = true;
@@ -56,6 +83,13 @@ in
       ignoreDups = true;
       ignoreSpace = true;
     };
+
+    # ~/.zprofile (login shells). The Hermes installer wants ~/.local/bin on
+    # PATH here and appends it if no `PATH=...local/bin` line exists, which
+    # fails on the read-only HM symlink. Guarded so it never duplicates.
+    profileExtra = ''
+      case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+    '';
 
     shellAliases = {
       cz = "chezmoi";

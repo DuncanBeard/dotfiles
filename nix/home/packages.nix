@@ -9,6 +9,7 @@ let
   # Everywhere, including small servers and Pis.
   core = with pkgs; [
     doggo
+    fd
     iperf3
     moreutils
     ncdu
@@ -20,14 +21,17 @@ let
     pi-coding-agent
     qrencode
     ranger
+    ripgrep
     socat
     watch
     wget
   ] ++ lib.optionals isLinux [
+    herdr    # macOS: system-wide, ../darwin.nix
     neovim   # macOS: system-wide, ../darwin.nix
     sshpass  # macOS: Homebrew (Hermes)
     uv       # macOS: self-updating install in ~/.local/bin
     vim      # macOS: system-wide, ../darwin.nix
+    wl-clipboard  # wl-copy/wl-paste: clipboard for pi's copy on Wayland
   ];
 
   # Dev boxes: set `my.workstation = true` for the host in flake.nix.
