@@ -784,9 +784,9 @@ Describe 'Windows package gates' {
       $output = (& chezmoi --source $repositoryRoot --override-data-file $overridePath execute-template --file $ignorePath) -join "`n"
       $LASTEXITCODE | Should -Be 0
       if ($case.Ignored) {
-        $output | Should -Match '(?m)^\.logseq\r?$'
+        $output | Should -Match '(?m)^\.logseq-og\r?$'
       } else {
-        $output | Should -Not -Match '(?m)^\.logseq\r?$'
+        $output | Should -Not -Match '(?m)^\.logseq-og\r?$'
       }
     }
   }

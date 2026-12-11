@@ -1,7 +1,8 @@
 {{ if and (eq .chezmoi.os "windows") (dig "optionalApps" true .) -}}
 {{ $logseq := .packages.windows.logseq -}}
-# Logseq {{ $logseq.version }}, unpacked from the release zip (see packages.yaml
-# for why not winget). Runs after windows-install-packages, which checks winget.
+# Logseq OG {{ $logseq.version }}, unpacked from the release zip (see
+# packages.yaml for why not winget). Runs after windows-install-packages,
+# which checks winget.
 # A failure is reported and the rest of this script skipped, so chezmoi apply
 # carries on; this script runs on every apply, so the next apply retries it.
 $ErrorActionPreference = 'Stop'
@@ -11,11 +12,11 @@ $noInstalledPackage = -1978335212 # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
 $wingetId = {{ $logseq.wingetId | quote }}
 $version = {{ $logseq.version | quote }}
 $sha256 = {{ $logseq.sha256 | quote }}
-$url = "https://github.com/logseq/logseq/releases/download/$version/Logseq-win-x64-$version.zip"
+$url = "https://github.com/logseq/og/releases/download/$version/Logseq-OG-win-x64-$version.zip"
 $installDir = Join-Path $env:LOCALAPPDATA 'Programs\LogseqPortable'
 $marker = Join-Path $installDir '.chezmoi-sha256'
 $shortcutPath = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Logseq.lnk'
-$exePath = Join-Path $installDir 'Logseq.exe'
+$exePath = Join-Path $installDir 'Logseq-OG.exe'
 
 try {
   winget list --id $wingetId --exact --source winget --disable-interactivity *> $null
@@ -38,8 +39,8 @@ try {
   $installed = (Test-Path -LiteralPath $marker) -and
     ((Get-Content -LiteralPath $marker -Raw).Trim() -eq $sha256)
   if (-not $installed) {
-    Write-Host "Installing Logseq $version to $installDir"
-    $zip = Join-Path ([IO.Path]::GetTempPath()) "Logseq-win-x64-$version.zip"
+    Write-Host "Installing Logseq OG $version to $installDir"
+    $zip = Join-Path ([IO.Path]::GetTempPath()) "Logseq-OG-win-x64-$version.zip"
     $staging = "$installDir.new"
     $previous = "$installDir.old"
     $ProgressPreference = 'SilentlyContinue' # Windows PowerShell downloads crawl with it
@@ -47,7 +48,7 @@ try {
     try {
       $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash
       if ($actual -ne $sha256) {
-        throw "Logseq $version download has SHA256 $actual, expected $sha256."
+        throw "Logseq OG $version download has SHA256 $actual, expected $sha256."
       }
       foreach ($dir in $staging, $previous) {
         if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }

@@ -20,12 +20,12 @@ BeforeAll {
     throw 'Unable to render the Logseq package data.'
   }
   $logseq = ($logseqData -join "`n") | ConvertFrom-Json
-  $expectedUrl = "https://github.com/logseq/logseq/releases/download/$($logseq.version)/Logseq-win-x64-$($logseq.version).zip"
+  $expectedUrl = "https://github.com/logseq/og/releases/download/$($logseq.version)/Logseq-OG-win-x64-$($logseq.version).zip"
 
   # Stands in for the release zip; Get-FileHash is mocked to report the pinned hash.
   $fixtureSource = Join-Path $TestDrive 'fixture'
   New-Item -ItemType Directory -Path (Join-Path $fixtureSource 'resources\app') -Force | Out-Null
-  Set-Content -LiteralPath (Join-Path $fixtureSource 'Logseq.exe') -Value 'not really Logseq'
+  Set-Content -LiteralPath (Join-Path $fixtureSource 'Logseq-OG.exe') -Value 'not really Logseq'
   Set-Content -LiteralPath (Join-Path $fixtureSource 'resources\app\package.json') -Value '{}'
   $fixtureZip = Join-Path $TestDrive 'fixture.zip'
   Compress-Archive -Path (Join-Path $fixtureSource '*') -DestinationPath $fixtureZip
@@ -87,13 +87,13 @@ Describe 'Windows Logseq install' {
     & $logseqScript
 
     @($script:downloads) | Should -Be @($expectedUrl)
-    Join-Path $script:installDir 'Logseq.exe' | Should -Exist
+    Join-Path $script:installDir 'Logseq-OG.exe' | Should -Exist
     Join-Path $script:installDir 'resources\app\package.json' | Should -Exist
     (Get-Content -LiteralPath (Join-Path $script:installDir '.chezmoi-sha256') -Raw).Trim() | Should -Be $logseq.sha256
     "$script:installDir.new" | Should -Not -Exist
     @(Get-ChildItem -LiteralPath $env:TMP) | Should -BeNullOrEmpty
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($script:shortcutPath)
-    $shortcut.TargetPath | Should -Be (Join-Path $script:installDir 'Logseq.exe')
+    $shortcut.TargetPath | Should -Be (Join-Path $script:installDir 'Logseq-OG.exe')
     $shortcut.WorkingDirectory | Should -Be $script:installDir
     $script:elevatedCalls.Count | Should -Be 0
   }
@@ -108,17 +108,25 @@ Describe 'Windows Logseq install' {
     $script:shortcutPath | Should -Exist
   }
 
-  It 'replaces an install of another release' {
+  It 'replaces an install of another release and points the shortcut at it' {
     New-Item -ItemType Directory -Path $script:installDir -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $script:installDir '.chezmoi-sha256') -Value 'another-release'
     Set-Content -LiteralPath (Join-Path $script:installDir 'stale.dll') -Value 'old'
+    $oldExe = Join-Path $script:installDir 'Logseq.exe'
+    Set-Content -LiteralPath $oldExe -Value 'Logseq 0.10.x'
+    New-Item -ItemType Directory -Path (Split-Path -Parent $script:shortcutPath) -Force | Out-Null
+    $oldShortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($script:shortcutPath)
+    $oldShortcut.TargetPath = $oldExe
+    $oldShortcut.Save()
 
     & $logseqScript
 
     $script:downloads.Count | Should -Be 1
     Join-Path $script:installDir 'stale.dll' | Should -Not -Exist
-    Join-Path $script:installDir 'Logseq.exe' | Should -Exist
+    Join-Path $script:installDir 'Logseq-OG.exe' | Should -Exist
     "$script:installDir.old" | Should -Not -Exist
+    (New-Object -ComObject WScript.Shell).CreateShortcut($script:shortcutPath).TargetPath |
+      Should -Be (Join-Path $script:installDir 'Logseq-OG.exe')
   }
 
   It 'keeps the old install and asks to close Logseq when it is in use' {

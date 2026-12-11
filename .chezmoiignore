@@ -41,7 +41,7 @@ Library
 **/*.ps1
 {{ end }}
 {{ if not (dig "optionalApps" true .) }}
-.logseq
+.logseq-og
 {{ end }}
 # Editor workspace for this repo, not a dotfile
 chezmoi.code-workspace

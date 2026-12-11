@@ -28,19 +28,19 @@ before updating configuration files on every `chezmoi apply`.
 - Missing packages are installed using exact IDs from the `winget` source.
   Existing packages are not upgraded; use `winget upgrade` separately.
 - Packages under `wingetOptional` (Dropbox, Insta360 Link Controller)
-  and Logseq are installed only when `chezmoi init` is answered yes for
+  and Logseq OG are installed only when `chezmoi init` is answered yes for
   `optionalApps`. Answering no also stops managing their configuration files.
   Machines initialized before this prompt existed keep installing them until
   `chezmoi init` is rerun.
-- Logseq stays on 0.10.x, the last release that keeps graphs as Markdown files
-  (2.x is the database version).
+- Logseq comes from [Logseq OG](https://github.com/logseq/og), which keeps
+  graphs as Markdown files (Logseq 2.x is the database version). Its settings
+  live in `~/.logseq-og`, not `~/.logseq`.
   [run_before_windows-logseq.ps1](./run_before_windows-logseq.ps1.tmpl) unpacks
   the release zip pinned under `logseq` in packages.yaml to
   `%LOCALAPPDATA%\Programs\LogseqPortable`, checking its SHA256, and adds a
-  Start menu shortcut. It isn't installed with winget because Intune's winget
-  remediation runs as SYSTEM, ignores `winget pin`, and installs 2.x next to a
-  winget 0.10.x; with no winget install there is nothing for it to upgrade.
-  A winget `Logseq.Logseq` install is uninstalled (one UAC prompt). Moving to
+  Start menu shortcut. OG has no winget package. A winget `Logseq.Logseq`
+  install is uninstalled (one UAC prompt), because Intune's winget remediation
+  runs as SYSTEM, ignores `winget pin`, and upgrades it to 2.x. Moving to
   another release means changing `version` and `sha256`, then closing Logseq
   before `chezmoi apply`.
 - Packages under `wingetNonMicrosoft` (Tailscale) are installed only when the
