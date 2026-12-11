@@ -113,6 +113,7 @@ Describe 'Windows prerequisite bootstrap' {
     $script:operations = [System.Collections.Generic.List[string]]::new()
     $script:installedRexIds = @()
     $script:uninstallCalls = [System.Collections.Generic.List[string]]::new()
+    $script:uninstallExitCode = 0
     $script:rexCalls = [System.Collections.Generic.List[object]]::new()
     $script:rexExitCode = 0
     $script:rexRunValue = $false
@@ -191,7 +192,7 @@ Describe 'Windows prerequisite bootstrap' {
         'uninstall' {
           $script:uninstallCalls.Add($args[2])
           $script:operations.Add("uninstall:$($args[2])")
-          $global:LASTEXITCODE = 0
+          $global:LASTEXITCODE = $script:uninstallExitCode
           return
         }
       }
@@ -290,14 +291,29 @@ Describe 'Windows prerequisite bootstrap' {
     $script:packageCalls.Count | Should -Be $installIds.Count
   }
 
-  It 'stops before installing Rex when adding a source fails' {
+  It 'warns, leaves Rex alone, and installs everything else when adding a source fails' {
     $script:registeredSources = @()
     $script:elevatedExitCode = 5
+    $script:installedFamilies = @()
 
-    { & $bootstrap } | Should -Throw "*source $($sourceSpecs[0].name)*exit code 5*"
+    $output = & $bootstrap 3>&1
 
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings[0].Message | Should -BeLike "*source $($sourceSpecs[0].name)*exit code 5*"
     $script:packageCalls.Count | Should -Be $packageIds.Count
-    $script:fontCalls.Count | Should -Be 0
+    $script:moduleCalls.Count | Should -Be $moduleSpecs.Count
+    $script:fontCalls.Count | Should -Be $fontSpecs.Count
+  }
+
+  It 'warns and carries on when the UAC prompt for a source is cancelled' {
+    $script:registeredSources = @()
+    Mock Start-Process { throw 'The operation was canceled by the user.' }
+
+    $output = & $bootstrap 3>&1
+
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings[0].Message | Should -BeLike "*source $($sourceSpecs[0].name)*canceled by the user*"
+    $script:packageCalls.Count | Should -Be $packageIds.Count
   }
 
   It 'installs the Rex package for rexChannel <Channel>, removing other channels first' -ForEach @(
@@ -323,6 +339,18 @@ Describe 'Windows prerequisite bootstrap' {
     $script:uninstallCalls.Count | Should -Be 0
   }
 
+  It 'warns and does not install Rex when another channel cannot be uninstalled' {
+    $script:installedRexIds = @($rexChannels.PSObject.Properties.Value)
+    $script:uninstallExitCode = 7
+
+    $output = & $bootstrap 3>&1
+
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings[0].Message | Should -BeLike "*uninstall*exit code 7*$defaultRexPackageId was not installed*"
+    @($script:packageCalls | ForEach-Object { $_[2] }) | Should -Not -Contain $defaultRexPackageId
+    $script:moduleCalls.Count | Should -Be $moduleSpecs.Count
+  }
+
   It 'refuses to render an unknown rexChannel' {
     { New-Bootstrap @{ email = 'user@example.com'; rexChannel = 'stable' } } |
       Should -Throw '*Unable to render*'
@@ -345,11 +373,13 @@ Describe 'Windows prerequisite bootstrap' {
     $script:runValueRemoved | Should -BeFalse
   }
 
-  It 'with rexServer on, stops when rex server install fails' {
+  It 'with rexServer on, warns when rex server install fails' {
     $script:rexExitCode = 3
 
-    { & (New-Bootstrap @{ email = 'user@example.com'; rexServer = $true }) } |
-      Should -Throw '*rex server install --user*exit code 3*'
+    $output = & (New-Bootstrap @{ email = 'user@example.com'; rexServer = $true }) 3>&1
+
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings[0].Message | Should -BeLike '*rex server install --user*exit code 3*'
   }
 
   It 'with rexServer <Setting>, removes the sign-in entry if present' -ForEach @(
@@ -402,20 +432,22 @@ Describe 'Windows prerequisite bootstrap' {
     $script:npmCalls.Count | Should -Be 0
   }
 
-  It 'on Microsoft machines, stops when <Reason>' -ForEach @(
-    @{ Reason = 'Node.js LTS npm is missing'; NodeInstalled = $false; ExitCode = 0; Provides = $true; ExpectedError = '*npm is not in*nodejs*'; ExpectedCalls = 0 }
-    @{ Reason = 'npm install fails'; NodeInstalled = $true; ExitCode = 1; Provides = $true; ExpectedError = '*npm failed to install*exit code 1*'; ExpectedCalls = 1 }
-    @{ Reason = 'the command is still missing after install'; NodeInstalled = $true; ExitCode = 0; Provides = $false; ExpectedError = '*is not on PATH*'; ExpectedCalls = 1 }
+  It 'on Microsoft machines, warns and carries on to fonts when <Reason>' -ForEach @(
+    @{ Reason = 'Node.js LTS npm is missing'; NodeInstalled = $false; ExitCode = 0; Provides = $true; ExpectedWarning = '*npm is not in*nodejs*'; ExpectNpmCalls = $false }
+    @{ Reason = 'npm install fails'; NodeInstalled = $true; ExitCode = 1; Provides = $true; ExpectedWarning = '*npm failed to install*exit code 1*'; ExpectNpmCalls = $true }
+    @{ Reason = 'the command is still missing after install'; NodeInstalled = $true; ExitCode = 0; Provides = $false; ExpectedWarning = '*is not on PATH*'; ExpectNpmCalls = $true }
   ) {
     $script:installedFamilies = @()
     $script:nodeInstalled = $NodeInstalled
     $script:npmExitCode = $ExitCode
     $script:npmProvidesCommand = $Provides
 
-    { & (New-Bootstrap @{ email = 'user@microsoft.com' }) } | Should -Throw $ExpectedError
+    $output = & (New-Bootstrap @{ email = 'user@microsoft.com' }) 3>&1
 
-    $script:npmCalls.Count | Should -Be $ExpectedCalls
-    $script:fontCalls.Count | Should -Be 0
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings[0].Message | Should -BeLike $ExpectedWarning
+    $script:npmCalls.Count | Should -Be $(if ($ExpectNpmCalls) { $npmSpecs.Count } else { 0 })
+    $script:fontCalls.Count | Should -Be $fontSpecs.Count
   }
 
   It 'on Microsoft machines, installs pi with npm before removing the installer copies, then removes them' {
@@ -502,7 +534,7 @@ Describe 'Windows prerequisite bootstrap' {
     $script:userPath = "C:\Tools;$script:piNodePath\current"
     $script:npmExitCode = 1
 
-    { & (New-Bootstrap @{ email = 'user@microsoft.com' }) } | Should -Throw '*npm failed to install*'
+    & (New-Bootstrap @{ email = 'user@microsoft.com' }) 3>$null
 
     Test-Path -LiteralPath $script:piNodePath | Should -BeTrue
     Test-Path -LiteralPath $script:piInstallPath | Should -BeTrue
@@ -544,15 +576,43 @@ Describe 'Windows prerequisite bootstrap' {
     $script:fontCalls.Count | Should -Be 0
   }
 
-  It 'stops immediately when a package install fails' {
+  It 'warns about each failed package, carries on, and lists the failures at the end' {
     $script:packageExitCode = 1
     $script:installedFamilies = @()
 
-    { & $bootstrap } | Should -Throw "*$($packageIds[0])*exit code 1*"
+    $output = & $bootstrap 3>&1
 
-    $script:packageCalls.Count | Should -Be 1
-    $script:moduleCalls.Count | Should -Be 0
+    $script:packageCalls.Count | Should -Be $installIds.Count
+    $script:moduleCalls.Count | Should -Be $moduleSpecs.Count
+    $script:fontCalls.Count | Should -Be $fontSpecs.Count
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings.Count | Should -Be ($installIds.Count + 1)
+    $warnings[0].Message | Should -BeLike "*$($packageIds[0])*exit code 1*"
+    $summary = $warnings[$warnings.Count - 1].Message
+    $summary | Should -BeLike '*chezmoi apply carries on*'
+    foreach ($id in $installIds) {
+      $summary | Should -BeLike "*$id*"
+    }
+  }
+
+  It 'prints no failure summary when everything succeeds' {
+    $output = & $bootstrap 3>&1
+
+    @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count | Should -Be 0
+  }
+
+  It 'warns and skips fonts when oh-my-posh is missing, but carries on' {
+    $script:installedFamilies = @()
+    $script:rexRunValue = $true
+    Mock Get-Command { $null } -ParameterFilter { $Name -eq 'oh-my-posh' }
+
+    $output = & $bootstrap 3>&1
+
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings[0].Message | Should -BeLike '*oh-my-posh is not available*'
     $script:fontCalls.Count | Should -Be 0
+    $script:moduleCalls.Count | Should -Be $moduleSpecs.Count
+    $script:runValueRemoved | Should -BeTrue
   }
 
   It 'installs PowerShell modules with pwsh, non-interactively, after winget packages and before fonts' {
@@ -636,27 +696,31 @@ Describe 'Windows prerequisite bootstrap' {
     }
   }
 
-  It 'stops before fonts when a PowerShell module install fails' {
+  It 'warns and still installs fonts when a PowerShell module install fails' {
     $script:moduleExitCode = 1
     $script:installedFamilies = @()
 
-    { & $bootstrap } | Should -Throw "*module $($moduleSpecs[0])*exit code 1*"
+    $output = & $bootstrap 3>&1
 
-    $script:moduleCalls.Count | Should -Be 1
-    $script:fontCalls.Count | Should -Be 0
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings[0].Message | Should -BeLike "*module $($moduleSpecs[0])*exit code 1*"
+    $script:moduleCalls.Count | Should -Be $moduleSpecs.Count
+    $script:fontCalls.Count | Should -Be $fontSpecs.Count
   }
 
-  It 'stops when font installation <Reason>' -ForEach @(
-    @{ Reason = 'returns a failure'; ExitCode = 17; ExpectedError = '*exit code 17*' }
-    @{ Reason = 'does not register the requested family'; ExitCode = 0; ExpectedError = '*is not available*' }
+  It 'warns and tries the other fonts when font installation <Reason>' -ForEach @(
+    @{ Reason = 'returns a failure'; ExitCode = 17; ExpectedWarning = '*exit code 17*' }
+    @{ Reason = 'does not register the requested family'; ExitCode = 0; ExpectedWarning = '*is not available*' }
   ) {
     $script:installedFamilies = @()
     $script:fontExitCode = $ExitCode
     $script:registerFonts = $false
 
-    { & $bootstrap } | Should -Throw $ExpectedError
+    $output = & $bootstrap 3>&1
 
-    $script:fontCalls.Count | Should -Be 1
+    $warnings = @($output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $warnings[0].Message | Should -BeLike $ExpectedWarning
+    $script:fontCalls.Count | Should -Be $fontSpecs.Count
   }
 
   It 'reports a missing WinGet prerequisite without attempting installation' {

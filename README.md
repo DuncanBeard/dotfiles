@@ -84,8 +84,14 @@ before updating configuration files on every `chezmoi apply`.
   `azure-powershell`), so otherwise from the first registered repository, by
   priority, that has the module. They are not upgraded; use `Update-PSResource`
   separately.
-- Installation failures stop the apply before configuration files are updated.
-  A later apply retries, including when a previously installed package is removed.
+- A failed step (a package, source, Rex channel switch, npm package, module,
+  font, or the Rex sign-in entry) is reported as a warning and skipped, and the
+  rest of the apply carries on; the warnings are listed again at the end. Steps
+  that depend on a failed one are skipped: Rex without its source, fonts
+  without Oh My Posh, and removing pi.dev's copies of pi unless every npm
+  package installed. The script runs on every apply, so the next apply retries,
+  including when a previously installed package is removed. Only a missing
+  winget stops the apply. Logseq failures are reported the same way.
 
 Restart existing terminals or VS Code after installing tools or fonts so they
 pick up PATH and font changes.

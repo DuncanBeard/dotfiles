@@ -2,6 +2,8 @@
 {{ $logseq := .packages.windows.logseq -}}
 # Logseq {{ $logseq.version }}, unpacked from the release zip (see packages.yaml
 # for why not winget). Runs after windows-install-packages, which checks winget.
+# A failure is reported and the rest of this script skipped, so chezmoi apply
+# carries on; this script runs on every apply, so the next apply retries it.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 $noInstalledPackage = -1978335212 # APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND
@@ -15,68 +17,73 @@ $marker = Join-Path $installDir '.chezmoi-sha256'
 $shortcutPath = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Logseq.lnk'
 $exePath = Join-Path $installDir 'Logseq.exe'
 
-winget list --id $wingetId --exact --source winget --disable-interactivity *> $null
-$exitCode = $LASTEXITCODE
-if ($exitCode -eq 0) {
-  # Installed per machine (MSI 0.10.x, NSIS 2.x) as often as per user, and
-  # silent uninstallers can't ask for elevation themselves.
-  Write-Host "Uninstalling $wingetId from winget (requires administrator)"
-  $process = Start-Process -FilePath winget -Verb RunAs -Wait -PassThru -ArgumentList @(
-    'uninstall', '--id', $wingetId, '--exact', '--source', 'winget', '--all-versions',
-    '--silent', '--accept-source-agreements', '--disable-interactivity'
-  )
-  if ($process.ExitCode -ne 0) {
-    throw "winget failed to uninstall $wingetId with exit code $($process.ExitCode)."
+try {
+  winget list --id $wingetId --exact --source winget --disable-interactivity *> $null
+  $exitCode = $LASTEXITCODE
+  if ($exitCode -eq 0) {
+    # Installed per machine (MSI 0.10.x, NSIS 2.x) as often as per user, and
+    # silent uninstallers can't ask for elevation themselves.
+    Write-Host "Uninstalling $wingetId from winget (requires administrator)"
+    $process = Start-Process -FilePath winget -Verb RunAs -Wait -PassThru -ArgumentList @(
+      'uninstall', '--id', $wingetId, '--exact', '--source', 'winget', '--all-versions',
+      '--silent', '--accept-source-agreements', '--disable-interactivity'
+    )
+    if ($process.ExitCode -ne 0) {
+      throw "winget failed to uninstall $wingetId with exit code $($process.ExitCode)."
+    }
+  } elseif ($exitCode -ne $noInstalledPackage) {
+    throw "winget failed to list $wingetId with exit code $exitCode."
   }
-} elseif ($exitCode -ne $noInstalledPackage) {
-  throw "winget failed to list $wingetId with exit code $exitCode."
-}
 
-$installed = (Test-Path -LiteralPath $marker) -and
-  ((Get-Content -LiteralPath $marker -Raw).Trim() -eq $sha256)
-if (-not $installed) {
-  Write-Host "Installing Logseq $version to $installDir"
-  $zip = Join-Path ([IO.Path]::GetTempPath()) "Logseq-win-x64-$version.zip"
-  $staging = "$installDir.new"
-  $previous = "$installDir.old"
-  $ProgressPreference = 'SilentlyContinue' # Windows PowerShell downloads crawl with it
-  Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
-  try {
-    $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash
-    if ($actual -ne $sha256) {
-      throw "Logseq $version download has SHA256 $actual, expected $sha256."
-    }
-    foreach ($dir in $staging, $previous) {
-      if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
-    }
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
-    # Written last, so an interrupted unpack is retried on the next apply.
-    Set-Content -LiteralPath (Join-Path $staging '.chezmoi-sha256') -Value $sha256
-  } finally {
-    Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-  }
-  if (Test-Path -LiteralPath $installDir) {
-    # Renaming fails as a whole while Logseq is running, unlike deleting.
+  $installed = (Test-Path -LiteralPath $marker) -and
+    ((Get-Content -LiteralPath $marker -Raw).Trim() -eq $sha256)
+  if (-not $installed) {
+    Write-Host "Installing Logseq $version to $installDir"
+    $zip = Join-Path ([IO.Path]::GetTempPath()) "Logseq-win-x64-$version.zip"
+    $staging = "$installDir.new"
+    $previous = "$installDir.old"
+    $ProgressPreference = 'SilentlyContinue' # Windows PowerShell downloads crawl with it
+    Invoke-WebRequest -Uri $url -OutFile $zip -UseBasicParsing
     try {
-      Rename-Item -LiteralPath $installDir -NewName (Split-Path -Leaf $previous)
-    } catch {
-      throw "Could not replace $installDir. Close Logseq and run chezmoi apply again. $_"
+      $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash
+      if ($actual -ne $sha256) {
+        throw "Logseq $version download has SHA256 $actual, expected $sha256."
+      }
+      foreach ($dir in $staging, $previous) {
+        if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force }
+      }
+      Add-Type -AssemblyName System.IO.Compression.FileSystem
+      [IO.Compression.ZipFile]::ExtractToDirectory($zip, $staging)
+      # Written last, so an interrupted unpack is retried on the next apply.
+      Set-Content -LiteralPath (Join-Path $staging '.chezmoi-sha256') -Value $sha256
+    } finally {
+      Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $installDir) {
+      # Renaming fails as a whole while Logseq is running, unlike deleting.
+      try {
+        Rename-Item -LiteralPath $installDir -NewName (Split-Path -Leaf $previous)
+      } catch {
+        throw "Could not replace $installDir. Close Logseq and run chezmoi apply again. $_"
+      }
+    }
+    Rename-Item -LiteralPath $staging -NewName (Split-Path -Leaf $installDir)
+    if (Test-Path -LiteralPath $previous) {
+      Remove-Item -LiteralPath $previous -Recurse -Force -ErrorAction SilentlyContinue
     }
   }
-  Rename-Item -LiteralPath $staging -NewName (Split-Path -Leaf $installDir)
-  if (Test-Path -LiteralPath $previous) {
-    Remove-Item -LiteralPath $previous -Recurse -Force -ErrorAction SilentlyContinue
-  }
-}
 
-$shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut($shortcutPath)
-if ($shortcut.TargetPath -ne $exePath) {
-  Write-Host "Adding the Logseq Start menu shortcut"
-  New-Item -ItemType Directory -Path (Split-Path -Parent $shortcutPath) -Force | Out-Null
-  $shortcut.TargetPath = $exePath
-  $shortcut.WorkingDirectory = $installDir
-  $shortcut.Save()
+  $shell = New-Object -ComObject WScript.Shell
+  $shortcut = $shell.CreateShortcut($shortcutPath)
+  if ($shortcut.TargetPath -ne $exePath) {
+    Write-Host "Adding the Logseq Start menu shortcut"
+    New-Item -ItemType Directory -Path (Split-Path -Parent $shortcutPath) -Force | Out-Null
+    $shortcut.TargetPath = $exePath
+    $shortcut.WorkingDirectory = $installDir
+    $shortcut.Save()
+  }
+} catch {
+  # Cancelling the UAC prompt for the winget uninstall also lands here.
+  Write-Warning "Logseq was not set up: $($_.Exception.Message) chezmoi apply carries on, and the next apply tries again."
 }
 {{ end -}}

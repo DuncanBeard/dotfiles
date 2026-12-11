@@ -31,6 +31,11 @@ BeforeAll {
   Compress-Archive -Path (Join-Path $fixtureSource '*') -DestinationPath $fixtureZip
 
   function winget { throw 'WinGet must be mocked during tests.' }
+
+  function Get-LogseqWarning {
+    param($Output)
+    @($Output | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
+  }
 }
 
 Describe 'Windows Logseq install' {
@@ -123,19 +128,21 @@ Describe 'Windows Logseq install' {
     Set-Content -LiteralPath $inUse -Value 'running'
     $handle = [IO.File]::Open($inUse, 'Open', 'Read', 'Read')
     try {
-      { & $logseqScript } | Should -Throw '*Close Logseq*'
+      $output = & $logseqScript 3>&1
     } finally {
       $handle.Dispose()
     }
 
+    (Get-LogseqWarning $output) | Should -BeLike '*Close Logseq*chezmoi apply carries on*'
     Get-Content -LiteralPath $inUse | Should -Be 'running'
   }
 
   It 'refuses a download whose SHA256 does not match, and deletes it' {
     $script:downloadHash = 'BAD'
 
-    { & $logseqScript } | Should -Throw "*SHA256 BAD, expected $($logseq.sha256)*"
+    $output = & $logseqScript 3>&1
 
+    (Get-LogseqWarning $output) | Should -BeLike "*SHA256 BAD, expected $($logseq.sha256)*"
     $script:installDir | Should -Not -Exist
     $script:shortcutPath | Should -Not -Exist
     @(Get-ChildItem -LiteralPath $env:TMP) | Should -BeNullOrEmpty
@@ -157,21 +164,39 @@ Describe 'Windows Logseq install' {
     @($script:operations) | Should -Be @('uninstall', 'download')
   }
 
-  It 'stops before unpacking when the winget uninstall fails' {
+  It 'warns and does not unpack when the winget uninstall fails' {
     $script:wingetInstalled = $true
     $script:elevatedExitCode = 5
 
-    { & $logseqScript } | Should -Throw "*uninstall $($logseq.wingetId)*exit code 5*"
+    $output = & $logseqScript 3>&1
 
+    (Get-LogseqWarning $output) | Should -BeLike "*uninstall $($logseq.wingetId)*exit code 5*"
     $script:downloads.Count | Should -Be 0
   }
 
-  It 'stops when winget cannot list installed packages' {
+  It 'warns and does not unpack when the UAC prompt for the uninstall is cancelled' {
+    $script:wingetInstalled = $true
+    Mock Start-Process { throw 'The operation was canceled by the user.' }
+
+    $output = & $logseqScript 3>&1
+
+    (Get-LogseqWarning $output) | Should -BeLike '*canceled by the user*'
+    $script:downloads.Count | Should -Be 0
+  }
+
+  It 'warns when winget cannot list installed packages' {
     $script:wingetListExitCode = 7
 
-    { & $logseqScript } | Should -Throw "*list $($logseq.wingetId)*exit code 7*"
+    $output = & $logseqScript 3>&1
 
+    (Get-LogseqWarning $output) | Should -BeLike "*list $($logseq.wingetId)*exit code 7*"
     $script:downloads.Count | Should -Be 0
+  }
+
+  It 'warns about nothing when Logseq is set up' {
+    $output = & $logseqScript 3>&1
+
+    Get-LogseqWarning $output | Should -BeNullOrEmpty
   }
 }
 
