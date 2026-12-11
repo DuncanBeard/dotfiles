@@ -160,6 +160,13 @@ and the global ignores. chezmoi renders it into `.gitconfig` and
 `email` answer ending in `@microsoft.com`; under Nix, `my.work`, set per username
 in `nix/flake.nix`.
 
+On work machines chezmoi also writes Git Credential Manager's Azure DevOps
+settings (`git.work` in git.toml): the account and Entra tenant for each
+organization. Credential Manager only adds these to `.gitconfig` when they're
+missing, so with them there chezmoi doesn't find the file changed. If `chezmoi
+apply` reports `.gitconfig` changed after signing in to a new organization,
+copy its new `[credential "azrepos:org/..."]` section into `git.work`.
+
 ## PowerShell profile
 
 The [managed profile](./dot_powershell/profile.ps1.tmpl) saves history under

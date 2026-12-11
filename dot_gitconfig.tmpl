@@ -1,11 +1,15 @@
 {{- /* Shared with Home Manager: .chezmoidata/git.toml */ -}}
 {{- $settings := deepCopy .git.settings -}}
+{{- $work := hasSuffix "@microsoft.com" (lower .email) -}}
 {{- if eq .chezmoi.os "windows" -}}
 {{-   $settings = mergeOverwrite $settings (deepCopy .git.windows) -}}
 {{- end -}}
+{{- if $work -}}
+{{-   $settings = mergeOverwrite $settings (deepCopy .git.work) -}}
+{{- end -}}
 [user]
 	name = {{ .git.name | quote }}
-	email = {{ if hasSuffix "@microsoft.com" (lower .email) }}{{ .git.email.work | quote }}{{ else }}{{ .git.email.personal | quote }}{{ end }}
+	email = {{ if $work }}{{ .git.email.work | quote }}{{ else }}{{ .git.email.personal | quote }}{{ end }}
 {{- range $section := keys $settings | sortAlpha }}
 
 [{{ $section }}]

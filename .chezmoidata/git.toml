@@ -32,3 +32,20 @@ autoSetupRemote = true
 [git.windows.core]
 autocrlf = true
 sshCommand = "C:/Windows/System32/OpenSSH/ssh.exe"
+
+# Merged over git.settings by chezmoi on work machines (Home Manager doesn't
+# read it). Git Credential Manager's account binding and cached Entra tenant
+# for each Azure DevOps organization: it only writes them to ~/.gitconfig when
+# they're missing, so with them here it leaves the file alone. For another
+# organization, copy the section chezmoi finds it added.
+[git.work.'credential "azrepos:org/identitydivision"']
+username = "duncanbeard@microsoft.com"
+azureAuthority = "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47"
+
+[git.work.'credential "azrepos:org/msazure"']
+username = "duncanbeard@microsoft.com"
+azureAuthority = "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47"
+
+[git.work.'credential "azrepos:org/piemini"']
+username = "duncanbeard@microsoft.com"
+azureAuthority = "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47"
