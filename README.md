@@ -77,9 +77,13 @@ before updating configuration files on every `chezmoi apply`.
   may still require elevation.
 - After installing Oh My Posh, missing FiraCode and Hack Nerd Fonts are installed
   with `oh-my-posh font install`. Font families are checked again after installation.
-- PowerShell modules under `psModules` (PSFzf) are installed from the PowerShell
-  Gallery for the current user, with `pwsh` so they land in PowerShell 7's module
-  path, only when missing. They are not upgraded; use `Update-PSResource` separately.
+- PowerShell modules under `psModules` (PSFzf) are installed for the current
+  user, with `pwsh` so they land in PowerShell 7's module path, only when
+  missing. They come from the PowerShell Gallery when it is registered;
+  managed machines may replace it with a feed proxy (such as
+  `azure-powershell`), so otherwise from the first registered repository, by
+  priority, that has the module. They are not upgraded; use `Update-PSResource`
+  separately.
 - Installation failures stop the apply before configuration files are updated.
   A later apply retries, including when a previously installed package is removed.
 

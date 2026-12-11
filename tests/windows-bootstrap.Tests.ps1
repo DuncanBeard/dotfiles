@@ -571,21 +571,68 @@ Describe 'Windows prerequisite bootstrap' {
     $script:operations[$packageCount + $moduleSpecs.Count] | Should -Be "font:$($fontSpecs[0].name)"
   }
 
-  It 'installs a PowerShell module only when it is missing, for the current user, trusting PSGallery for that install only' {
-    & $bootstrap
-    $call = $script:moduleCalls[0]
-    $installBlock = $call[$call.IndexOf('-Command') + 1]
-    $module = $call[$call.IndexOf('-args') + 1]
+  Context 'PowerShell module install' {
+    BeforeEach {
+      & $bootstrap
+      $call = $script:moduleCalls[0]
+      $script:installBlock = $call[$call.IndexOf('-Command') + 1]
+      $script:module = $call[$call.IndexOf('-args') + 1]
+      $script:repositoriesWithModule = @('PSGallery', 'azure-powershell')
+      $script:installedModule = $true
+      Mock Get-Module { $null } -ParameterFilter { $ListAvailable }
+      Mock Get-PSResourceRepository {
+        [pscustomobject]@{ Name = 'azure-powershell'; Priority = 1 }
+        [pscustomobject]@{ Name = 'PSGallery'; Priority = 50 }
+        [pscustomobject]@{ Name = 'MicrosoftArtifactRegistry'; Priority = 0 }
+      }
+      Mock Find-PSResource {
+        if ($script:repositoriesWithModule -contains $Repository) { [pscustomobject]@{ Name = $Name } }
+      }
+      Mock Install-PSResource {}
+      Mock Get-InstalledPSResource { if ($script:installedModule) { [pscustomobject]@{ Name = $Name } } }
+    }
 
-    Mock Install-PSResource {}
-    Mock Get-Module { [pscustomobject]@{ Name = $Name } } -ParameterFilter { $ListAvailable }
-    & $installBlock $module
-    Should -Invoke Install-PSResource -Exactly -Times 0
+    It 'does nothing when the module is already available' {
+      Mock Get-Module { [pscustomobject]@{ Name = $Name } } -ParameterFilter { $ListAvailable }
 
-    Mock Get-Module { $null } -ParameterFilter { $ListAvailable }
-    & $installBlock $module
-    Should -Invoke Install-PSResource -Exactly -Times 1 -ParameterFilter {
-      $Name -eq $module -and $Repository -eq 'PSGallery' -and $Scope -eq 'CurrentUser' -and $TrustRepository
+      & $script:installBlock $script:module
+
+      Should -Invoke Install-PSResource -Exactly -Times 0
+    }
+
+    It 'installs from PSGallery when it is registered, for the current user, trusting it for that install only' {
+      & $script:installBlock $script:module
+
+      Should -Invoke Install-PSResource -Exactly -Times 1 -ParameterFilter {
+        $Name -eq $script:module -and $Repository -eq 'PSGallery' -and $Scope -eq 'CurrentUser' -and $TrustRepository
+      }
+    }
+
+    It 'installs from the first repository by priority that has the module when PSGallery is not registered' {
+      Mock Get-PSResourceRepository {
+        [pscustomobject]@{ Name = 'azure-powershell'; Priority = 1 }
+        [pscustomobject]@{ Name = 'MicrosoftArtifactRegistry'; Priority = 0 }
+      }
+
+      & $script:installBlock $script:module
+
+      Should -Invoke Install-PSResource -Exactly -Times 1 -ParameterFilter { $Repository -eq 'azure-powershell' }
+    }
+
+    It 'accepts errors from the repository when the module still installs' {
+      Mock Install-PSResource { Write-Error 'Path to the Azure Artifacts Credential Provider is null or empty.' }
+
+      { & $script:installBlock $script:module } | Should -Not -Throw
+    }
+
+    It 'fails when <Case>' -ForEach @(
+      @{ Case = 'no repository has the module'; Repositories = @(); Installed = $true; Expected = '*No registered PowerShell repository has*' }
+      @{ Case = 'the module is not installed afterwards'; Repositories = @('PSGallery'); Installed = $false; Expected = '*did not install*from PSGallery*' }
+    ) {
+      $script:repositoriesWithModule = $Repositories
+      $script:installedModule = $Installed
+
+      { & $script:installBlock $script:module } | Should -Throw $Expected
     }
   }
 

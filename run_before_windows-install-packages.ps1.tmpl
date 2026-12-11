@@ -215,8 +215,12 @@ if ($removedManagedInstall) {
 
 # PowerShell Gallery modules (psModules), for the PowerShell 7 profile. Installed
 # with pwsh, since chezmoi may run this script in Windows PowerShell, whose
-# CurrentUser module path PowerShell 7 does not load. -TrustRepository trusts
-# PSGallery for this install only.
+# CurrentUser module path PowerShell 7 does not load. From PSGallery when it is
+# registered; managed machines may replace it with a feed proxy, so otherwise
+# from the first registered repository that has the module. Feeds can report
+# errors that don't stop the install (a missing Azure Artifacts credential
+# provider), so success is judged by the module being installed afterwards.
+# -TrustRepository trusts the repository for this install only.
 $psModules = @(
 {{- range .packages.windows.psModules }}
   {{ . | quote }}
@@ -226,9 +230,20 @@ $psModules = @(
 foreach ($module in $psModules) {
   pwsh -NoLogo -NoProfile -NonInteractive -Command {
     $ErrorActionPreference = 'Stop'
-    if (-not (Get-Module -ListAvailable -Name $args[0])) {
-      Write-Host "Installing $($args[0]) from the PowerShell Gallery"
-      Install-PSResource -Name $args[0] -Repository PSGallery -Scope CurrentUser -TrustRepository
+    $name = $args[0]
+    if (Get-Module -ListAvailable -Name $name) {
+      return
+    }
+    $repository = Get-PSResourceRepository | Sort-Object { $_.Name -ne 'PSGallery' }, Priority |
+      Where-Object { Find-PSResource -Name $name -Repository $_.Name -ErrorAction SilentlyContinue } |
+      Select-Object -First 1
+    if (-not $repository) {
+      throw "No registered PowerShell repository has $name. Get-PSResourceRepository lists them."
+    }
+    Write-Host "Installing $name from $($repository.Name)"
+    Install-PSResource -Name $name -Repository $repository.Name -Scope CurrentUser -TrustRepository -ErrorAction SilentlyContinue -ErrorVariable installErrors
+    if (-not (Get-InstalledPSResource -Name $name -Scope CurrentUser -ErrorAction SilentlyContinue)) {
+      throw "Install-PSResource did not install $name from $($repository.Name). $($installErrors | Select-Object -Last 1)"
     }
   } -args $module
   $exitCode = $LASTEXITCODE
