@@ -1,0 +1,51 @@
+{{ if eq .chezmoi.os "windows" -}}
+param(
+  [string]$Documents = [Environment]::GetFolderPath('MyDocuments'),
+  [string]$LocalAppData = $env:LOCALAPPDATA
+)
+
+$ErrorActionPreference = 'Stop'
+
+$legacy = Join-Path $Documents 'PowerShell\Modules'
+$local = Join-Path $LocalAppData 'PowerShell\Modules'
+$staging = Join-Path $LocalAppData 'PowerShell\ModulesStaging'
+$config = Join-Path $Documents 'PowerShell\powershell.config.json'
+
+if (Test-Path -LiteralPath $legacy) {
+  if (Test-Path -LiteralPath $staging) {
+    Remove-Item -LiteralPath $staging -Recurse -Force
+  }
+  $missing = @(Get-ChildItem -LiteralPath $legacy -Directory | Where-Object {
+    -not (Test-Path -LiteralPath (Join-Path $local $_.Name))
+  })
+  if ($missing.Count -gt 0) {
+    New-Item -ItemType Directory -Path $staging, $local -Force | Out-Null
+    foreach ($module in $missing) {
+      # Staging keeps a crash from leaving a half-copied module under $local.
+      Copy-Item -LiteralPath $module.FullName -Destination (Join-Path $staging $module.Name) -Recurse
+      Move-Item -LiteralPath (Join-Path $staging $module.Name) -Destination (Join-Path $local $module.Name)
+      Write-Host "Copied module $($module.Name) to $local"
+    }
+    Remove-Item -LiteralPath $staging -Recurse -Force
+  }
+}
+
+# Left unexpanded on purpose: the file syncs through OneDrive to other PCs.
+$target = '%LOCALAPPDATA%\PowerShell\Modules'
+$json = ''
+if (Test-Path -LiteralPath $config) {
+  $json = [IO.File]::ReadAllText($config)
+}
+if ([string]::IsNullOrWhiteSpace($json)) {
+  $settings = New-Object PSObject
+} else {
+  $settings = ConvertFrom-Json -InputObject $json
+}
+if ($settings.PSObject.Properties['PSModulePath'] -and $settings.PSModulePath -ceq $target) {
+  return
+}
+$settings | Add-Member -NotePropertyName PSModulePath -NotePropertyValue $target -Force
+New-Item -ItemType Directory -Path (Split-Path -Parent $config) -Force | Out-Null
+[IO.File]::WriteAllText($config, (ConvertTo-Json -InputObject $settings -Depth 100), (New-Object Text.UTF8Encoding $false))
+Write-Host "Set PSModulePath to $target in $config"
+{{ end -}}

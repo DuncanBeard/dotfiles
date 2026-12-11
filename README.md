@@ -164,6 +164,28 @@ To get PowerShell to use the .posh folder:
 ```
 4. Open a new terminal and the new settings should be applied
 
+## PowerShell modules
+
+pwsh keeps CurrentUser modules in `%LOCALAPPDATA%\PowerShell\Modules`, not the
+OneDrive-synced Documents folder. Policy redirects Documents and OneDrive refuses
+junctions, so [the script](./run_after_windows-powershell-modules.ps1.tmpl) uses
+pwsh's own settings instead. Each `chezmoi apply` it copies modules missing from
+the new folder out of `Documents\PowerShell\Modules` (never overwriting or
+deleting), then sets `PSModulePath` in `powershell.config.json`, keeping its other
+keys.
+
+The config syncs through OneDrive, so another PC picks up the path but needs its
+own `chezmoi apply` to get the module copies.
+
+Install with `Install-PSResource` (the profile sets `$PSUserContentPath` for it).
+PowerShellGet v2 only installs into Documents, so the profile blocks
+`Install-Module` and `Update-Module`. For feeds PSResourceGet can't use, run
+`Save-Module -Path $env:LOCALAPPDATA\PowerShell\Modules`.
+
+Once happy, remove the old copy:
+`Remove-Item "$([Environment]::GetFolderPath('MyDocuments'))\PowerShell\Modules" -Recurse`.
+The deletion syncs to other PCs, so only do it after they have applied.
+
 ## repowise
 
 [provider_config.json](./dot_repowise/modify_private_provider_config.json) makes

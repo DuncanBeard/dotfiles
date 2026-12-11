@@ -29,6 +29,15 @@ if (Get-Command fzf -ErrorAction SilentlyContinue) {
 if (Get-Command zoxide -ErrorAction SilentlyContinue) {
   Invoke-Expression (& { (zoxide init powershell | Out-String) })
 }
+
+if ($PSVersionTable.PSEdition -eq 'Core') {
+  # PSResourceGet installs CurrentUser modules here; powershell.config.json's PSModulePath points pwsh at the same folder.
+  $PSUserContentPath = "$env:LOCALAPPDATA\PowerShell"
+
+  # PowerShellGet v2 can only install into Documents, which OneDrive syncs and pwsh no longer loads modules from.
+  function Install-Module { throw 'Install-Module only installs into Documents, which pwsh no longer loads modules from. Use Install-PSResource, or Save-Module -Path $env:LOCALAPPDATA\PowerShell\Modules.' }
+  function Update-Module { throw 'Update-Module only installs into Documents, which pwsh no longer loads modules from. Use Update-PSResource.' }
+}
 {{- if hasSuffix "@microsoft.com" (lower .email) }}
 
 # Microsoft's npm feed lags pi.dev releases, so Pi's default managed install fails with 404s.

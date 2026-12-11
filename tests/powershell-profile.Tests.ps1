@@ -123,3 +123,65 @@ Describe 'fzf and zoxide' {
     $zoxideLine | Should -BeGreaterThan $ompLine
   }
 }
+
+Describe 'PowerShell module location' {
+  BeforeAll {
+    $overridePath = Join-Path $TestDrive 'email.json'
+    @{ email = 'user@outlook.com' } | ConvertTo-Json | Set-Content -LiteralPath $overridePath
+    $rendered = & chezmoi --source $repositoryRoot --override-data-file $overridePath execute-template --file $templatePath
+    $parseErrors = $null
+    $moduleAst = [System.Management.Automation.Language.Parser]::ParseInput(
+      ($rendered -join "`n"), [ref]$null, [ref]$parseErrors
+    )
+    $parseErrors | Should -BeNullOrEmpty
+  }
+
+  It 'points PSResourceGet at the local app data folder' {
+    $assignment = $moduleAst.Find({
+      param($node)
+      $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left.Extent.Text -eq '$PSUserContentPath'
+    }, $true)
+    $assignment | Should -Not -BeNullOrEmpty
+    & ([scriptblock]::Create($assignment.Right.Extent.Text)) | Should -Be "$env:LOCALAPPDATA\PowerShell"
+  }
+
+  It 'blocks <Name> and names <Replacement>' -ForEach @(
+    @{ Name = 'Install-Module'; Replacement = 'Install-PSResource' }
+    @{ Name = 'Update-Module'; Replacement = 'Update-PSResource' }
+  ) {
+    $definition = $moduleAst.Find({
+      param($node)
+      $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+        $node.Name -eq $Name
+    }, $true)
+    $definition | Should -Not -BeNullOrEmpty
+    . ([scriptblock]::Create($definition.Extent.Text))
+    { & $Name } | Should -Throw "*$Replacement*"
+  }
+
+  It 'applies only in <Edition> when run by <Exe>' -ForEach @(
+    @{ Exe = 'pwsh'; Edition = 'PowerShell 7'; Variable = 'True'; Source = '' }
+    @{ Exe = 'powershell'; Edition = 'Windows PowerShell 5.1'; Variable = 'False'; Source = 'PowerShellGet' }
+  ) {
+    $gate = $moduleAst.Find({
+      param($node)
+      $node -is [System.Management.Automation.Language.IfStatementAst] -and
+        $node.Find({
+          param($inner)
+          $inner -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+            $inner.Left.Extent.Text -eq '$PSUserContentPath'
+        }, $true)
+    }, $true)
+    $gate | Should -Not -BeNullOrEmpty
+    $scriptPath = Join-Path $TestDrive "gate-$Exe.ps1"
+    @(
+      $gate.Extent.Text
+      '[bool](Get-Variable PSUserContentPath -ErrorAction Ignore)'
+      '[string](Get-Command Install-Module).Source'
+    ) | Set-Content -LiteralPath $scriptPath
+    $output = & $Exe -NoProfile -File $scriptPath
+    $output[0] | Should -Be $Variable
+    "$($output[1])" | Should -Be $Source
+  }
+}
