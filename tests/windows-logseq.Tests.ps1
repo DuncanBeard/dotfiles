@@ -5,15 +5,13 @@ BeforeAll {
   function Get-RenderedScript {
     param([hashtable]$Data)
     $overridePath = Join-Path $TestDrive 'logseq-data.json'
-    $Data | ConvertTo-Json | Set-Content -LiteralPath $overridePath
+    $Data | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $overridePath
     $output = & chezmoi --source $repositoryRoot --override-data-file $overridePath execute-template --file $templatePath
     if ($LASTEXITCODE -ne 0) {
       throw 'Unable to render the Logseq script.'
     }
     $output -join "`n"
   }
-
-  $logseqScript = [scriptblock]::Create((Get-RenderedScript @{ email = 'user@example.com'; optionalApps = $true }))
 
   $logseqData = & chezmoi --source $repositoryRoot execute-template '{{ .packages.windows.logseq | toJson }}'
   if ($LASTEXITCODE -ne 0) {
@@ -22,13 +20,22 @@ BeforeAll {
   $logseq = ($logseqData -join "`n") | ConvertFrom-Json
   $expectedUrl = "https://github.com/logseq/og/releases/download/$($logseq.version)/Logseq-OG-win-x64-$($logseq.version).zip"
 
-  # Stands in for the release zip; Get-FileHash is mocked to report the pinned hash.
+  # Stands in for the release zip. The script is rendered with the fixture's
+  # SHA256 pinned in place of the release's.
   $fixtureSource = Join-Path $TestDrive 'fixture'
   New-Item -ItemType Directory -Path (Join-Path $fixtureSource 'resources\app') -Force | Out-Null
   Set-Content -LiteralPath (Join-Path $fixtureSource 'Logseq-OG.exe') -Value 'not really Logseq'
   Set-Content -LiteralPath (Join-Path $fixtureSource 'resources\app\package.json') -Value '{}'
   $fixtureZip = Join-Path $TestDrive 'fixture.zip'
   Compress-Archive -Path (Join-Path $fixtureSource '*') -DestinationPath $fixtureZip
+  $fixtureSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $fixtureZip).Hash.ToLowerInvariant()
+
+  $logseqScriptText = Get-RenderedScript @{
+    email = 'user@example.com'
+    optionalApps = $true
+    packages = @{ windows = @{ logseq = @{ sha256 = $fixtureSha256 } } }
+  }
+  $logseqScript = [scriptblock]::Create($logseqScriptText)
 
   function winget { throw 'WinGet must be mocked during tests.' }
 
@@ -53,7 +60,7 @@ Describe 'Windows Logseq install' {
     $script:wingetInstalled = $false
     $script:wingetListExitCode = $null
     $script:elevatedExitCode = 0
-    $script:downloadHash = $logseq.sha256.ToUpperInvariant()
+    $script:corruptDownload = $false
     $script:operations = [System.Collections.Generic.List[string]]::new()
     $script:elevatedCalls = [System.Collections.Generic.List[object]]::new()
     $script:downloads = [System.Collections.Generic.List[string]]::new()
@@ -71,9 +78,12 @@ Describe 'Windows Logseq install' {
     Mock Invoke-WebRequest {
       $script:downloads.Add($Uri)
       $script:operations.Add('download')
-      Copy-Item -LiteralPath $fixtureZip -Destination $OutFile
+      if ($script:corruptDownload) {
+        Set-Content -LiteralPath $OutFile -Value 'not the release'
+      } else {
+        Copy-Item -LiteralPath $fixtureZip -Destination $OutFile
+      }
     }
-    Mock Get-FileHash { [pscustomobject]@{ Hash = $script:downloadHash } }
   }
 
   AfterEach {
@@ -89,7 +99,7 @@ Describe 'Windows Logseq install' {
     @($script:downloads) | Should -Be @($expectedUrl)
     Join-Path $script:installDir 'Logseq-OG.exe' | Should -Exist
     Join-Path $script:installDir 'resources\app\package.json' | Should -Exist
-    (Get-Content -LiteralPath (Join-Path $script:installDir '.chezmoi-sha256') -Raw).Trim() | Should -Be $logseq.sha256
+    (Get-Content -LiteralPath (Join-Path $script:installDir '.chezmoi-sha256') -Raw).Trim() | Should -Be $fixtureSha256
     "$script:installDir.new" | Should -Not -Exist
     @(Get-ChildItem -LiteralPath $env:TMP) | Should -BeNullOrEmpty
     $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($script:shortcutPath)
@@ -146,11 +156,11 @@ Describe 'Windows Logseq install' {
   }
 
   It 'refuses a download whose SHA256 does not match, and deletes it' {
-    $script:downloadHash = 'BAD'
+    $script:corruptDownload = $true
 
     $output = & $logseqScript 3>&1
 
-    (Get-LogseqWarning $output) | Should -BeLike "*SHA256 BAD, expected $($logseq.sha256)*"
+    (Get-LogseqWarning $output) | Should -BeLike "*has SHA256 *, expected $fixtureSha256*"
     $script:installDir | Should -Not -Exist
     $script:shortcutPath | Should -Not -Exist
     @(Get-ChildItem -LiteralPath $env:TMP) | Should -BeNullOrEmpty
@@ -205,6 +215,41 @@ Describe 'Windows Logseq install' {
     $output = & $logseqScript 3>&1
 
     Get-LogseqWarning $output | Should -BeNullOrEmpty
+  }
+}
+
+Describe 'Windows Logseq under Windows PowerShell' {
+  # chezmoi runs .ps1 scripts with Windows PowerShell. Started from pwsh, it
+  # passes on pwsh's PSModulePath, which puts PowerShell 7's modules first.
+  It 'installs with PowerShell 7 modules on PSModulePath' {
+    $root = Join-Path $TestDrive 'winps'
+    $local = Join-Path $root 'Local'
+    $temp = Join-Path $root 'Temp'
+    New-Item -ItemType Directory -Path $local, (Join-Path $root 'Roaming'), $temp -Force | Out-Null
+    $stubs = @'
+function winget { $global:LASTEXITCODE = -1978335212 }
+function Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing) Copy-Item -LiteralPath $env:LOGSEQ_TEST_ZIP -Destination $OutFile }
+'@
+    $scriptPath = Join-Path $root 'windows-logseq.ps1'
+    Set-Content -LiteralPath $scriptPath -Value ($stubs + "`n" + $logseqScriptText)
+
+    $start = [Diagnostics.ProcessStartInfo]::new('powershell.exe', "-NoLogo -NoProfile -File `"$scriptPath`"")
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.Environment['PSModulePath'] = (& pwsh -NoLogo -NoProfile -Command '$env:PSModulePath')
+    $start.Environment['LOCALAPPDATA'] = $local
+    $start.Environment['APPDATA'] = Join-Path $root 'Roaming'
+    $start.Environment['TMP'] = $temp
+    $start.Environment['TEMP'] = $temp
+    $start.Environment['LOGSEQ_TEST_ZIP'] = $fixtureZip
+    $process = [Diagnostics.Process]::Start($start)
+    $stderr = $process.StandardError.ReadToEndAsync()
+    $output = $process.StandardOutput.ReadToEnd() + $stderr.Result
+    $process.WaitForExit()
+
+    $output | Should -Not -Match 'WARNING'
+    Join-Path $local 'Programs\LogseqPortable\Logseq-OG.exe' | Should -Exist
   }
 }
 
