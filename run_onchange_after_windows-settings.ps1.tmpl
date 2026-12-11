@@ -5,11 +5,24 @@ $advanced = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 $search = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search'
 $personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $mouse = 'HKCU:\Control Panel\Mouse'
+$desktop = 'HKCU:\Control Panel\Desktop'
 $desktopIcons = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel'
 $thisPC = '{20D04FE0-3AEA-1069-A2D8-08002B30309D}'
+$clsid = 'HKCU:\Software\Classes\CLSID'
 # An empty per-user override of the Windows 11 context menu handler brings back the classic menu.
-$classicContextMenu = 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32'
+$classicContextMenu = "$clsid\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
+# Per-user overrides point the Windows 11 File Explorer view classes at a file that doesn't
+# exist (note the trailing underscore), so Explorer falls back to the Windows 10 ribbon.
+$itemsViewAdapter = "$clsid\{2aa9162e-c906-4dd9-ad0b-3d24a8eef5a0}"
+$xamlIslandViewAdapter = "$clsid\{6480100b-5a83-4d1e-9f69-8ae5a88e9a33}"
+$missingFileExplorerDll = 'C:\Windows\System32\Windows.UI.FileExplorer.dll_'
+$recycleBin = "$clsid\{645FF040-5081-101B-9F08-00AA002F954E}"
+$contentDelivery = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+$privacy = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy'
+$notifications = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'
 
+# Applies: Explorer restarts Explorer, Mouse applies the pointer settings live, Live
+# is read whenever Windows next uses it.
 $settings = @(
   # Mouse acceleration ("Enhance pointer precision") off
   @{ Path = $mouse; Name = 'MouseSpeed'; Value = '0'; Type = 'String'; Applies = 'Mouse' }
@@ -29,12 +42,56 @@ $settings = @(
   @{ Path = $advanced; Name = 'MMTaskbarGlomLevel'; Value = 2; Type = 'DWord'; Applies = 'Explorer' }
   @{ Path = $advanced; Name = 'ShowTaskViewButton'; Value = 0; Type = 'DWord'; Applies = 'Explorer' }
   @{ Path = $search; Name = 'SearchboxTaskbarMode'; Value = 0; Type = 'DWord'; Applies = 'Explorer' }
+  # Taskbar: End task on right-click, far corner shows the desktop
+  @{ Path = "$advanced\TaskbarDeveloperSettings"; Name = 'TaskbarEndTask'; Value = 1; Type = 'DWord'; Applies = 'Explorer' }
+  @{ Path = $advanced; Name = 'TaskbarSd'; Value = 1; Type = 'DWord'; Applies = 'Explorer' }
 
   # Desktop: show This PC
   @{ Path = $desktopIcons; Name = $thisPC; Value = 0; Type = 'DWord'; Applies = 'Explorer' }
 
   # Explorer: classic right-click menu, no "Show more options"
   @{ Path = $classicContextMenu; Name = '(default)'; Value = ''; Type = 'String'; Applies = 'Explorer' }
+  # Explorer: Windows 10 ribbon instead of the Windows 11 command bar
+  @{ Path = $itemsViewAdapter; Name = '(default)'; Value = 'CLSID_ItemsViewAdapter'; Type = 'String'; Applies = 'Explorer' }
+  @{ Path = "$itemsViewAdapter\InProcServer32"; Name = '(default)'; Value = $missingFileExplorerDll; Type = 'String'; Applies = 'Explorer' }
+  @{ Path = "$itemsViewAdapter\InProcServer32"; Name = 'ThreadingModel'; Value = 'Apartment'; Type = 'String'; Applies = 'Explorer' }
+  @{ Path = $xamlIslandViewAdapter; Name = '(default)'; Value = 'File Explorer Xaml Island View Adapter'; Type = 'String'; Applies = 'Explorer' }
+  @{ Path = "$xamlIslandViewAdapter\InProcServer32"; Name = '(default)'; Value = $missingFileExplorerDll; Type = 'String'; Applies = 'Explorer' }
+  @{ Path = "$xamlIslandViewAdapter\InProcServer32"; Name = 'ThreadingModel'; Value = 'Apartment'; Type = 'String'; Applies = 'Explorer' }
+  @{ Path = "$clsid\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32"; Name = '(default)'; Value = ''; Type = 'String'; Applies = 'Explorer' }
+  # Explorer: show hidden files and file extensions, open to This PC, Recycle Bin in the navigation pane
+  @{ Path = $advanced; Name = 'Hidden'; Value = 1; Type = 'DWord'; Applies = 'Explorer' }
+  @{ Path = $advanced; Name = 'HideFileExt'; Value = 0; Type = 'DWord'; Applies = 'Explorer' }
+  @{ Path = $advanced; Name = 'LaunchTo'; Value = 1; Type = 'DWord'; Applies = 'Explorer' }
+  @{ Path = $recycleBin; Name = 'System.IsPinnedToNameSpaceTree'; Value = 1; Type = 'DWord'; Applies = 'Explorer' }
+
+  # No suggestions or tips: welcome experience after updates, lock screen fun facts,
+  # tips when using Windows, suggested content in Settings
+  @{ Path = $contentDelivery; Name = 'SubscribedContent-310093Enabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = $contentDelivery; Name = 'SubscribedContent-338387Enabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = $contentDelivery; Name = 'SubscribedContent-338389Enabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = $contentDelivery; Name = 'SubscribedContent-338393Enabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = $contentDelivery; Name = 'SubscribedContent-353694Enabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = $contentDelivery; Name = 'SubscribedContent-353696Enabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  # No tailored experiences, personalised offers, "finish setting up" prompts or suggested notifications
+  @{ Path = $privacy; Name = 'TailoredExperiencesWithDiagnosticDataEnabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = $privacy; Name = 'PersonalizedOffersEnabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'; Name = 'ScoobeSystemSettingEnabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = "$notifications\Windows.SystemToast.Suggested"; Name = 'Enabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  # No notifications on the lock screen
+  @{ Path = $notifications; Name = 'NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'; Name = 'LockScreenToastEnabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  # No device search history; Start doesn't track app launches
+  @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings'; Name = 'IsDeviceSearchHistoryEnabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = $advanced; Name = 'Start_TrackProgs'; Value = 0; Type = 'DWord'; Applies = 'Explorer' }
+
+  # Background apps off
+  @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications'; Name = 'GlobalUserDisabled'; Value = 1; Type = 'DWord'; Applies = 'Live' }
+  @{ Path = $search; Name = 'BackgroundAppGlobalToggle'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  # Game DVR: no background recording
+  @{ Path = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR'; Name = 'HistoricalCaptureEnabled'; Value = 0; Type = 'DWord'; Applies = 'Live' }
+  # Wallpaper: keep JPEGs at full quality instead of re-encoding them
+  @{ Path = $desktop; Name = 'JPEGImportQuality'; Value = 100; Type = 'DWord'; Applies = 'Live' }
 
   # Dark mode, transparency off
   @{ Path = $personalize; Name = 'AppsUseLightTheme'; Value = 0; Type = 'DWord'; Applies = 'Explorer' }
@@ -56,6 +113,25 @@ foreach ($setting in $settings) {
   [void]$changed.Add($setting.Applies)
 }
 
+# Graphics: optimizations for windowed games on. DirectXUserGlobalSettings holds several
+# options in one string, so only SwapEffectUpgradeEnable is changed.
+$gpuPreferences = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
+$directXSettings = "$((Get-ItemProperty -Path $gpuPreferences -Name DirectXUserGlobalSettings -ErrorAction SilentlyContinue).DirectXUserGlobalSettings)"
+$directXOptions = [ordered]@{}
+foreach ($pair in ($directXSettings -split ';' | Where-Object { $_ })) {
+  $key, $value = $pair -split '=', 2
+  $directXOptions[$key] = $value
+}
+if ($directXOptions['SwapEffectUpgradeEnable'] -ne '1') {
+  $directXOptions['SwapEffectUpgradeEnable'] = '1'
+  $directXSettings = (@($directXOptions.Keys | ForEach-Object { "$_=$($directXOptions[$_])" }) -join ';') + ';'
+  if (-not (Test-Path -Path $gpuPreferences)) {
+    New-Item -Path $gpuPreferences -Force | Out-Null
+  }
+  Write-Host 'Turning on optimizations for windowed games'
+  Set-ItemProperty -Path $gpuPreferences -Name DirectXUserGlobalSettings -Value $directXSettings -Type String
+}
+
 if ($changed.Contains('Mouse')) {
   if (-not ('ChezmoiWindowsSettings.Native' -as [type])) {
     Add-Type -Namespace ChezmoiWindowsSettings -Name Native -MemberDefinition @'
@@ -71,7 +147,7 @@ public static extern bool SystemParametersInfo(uint action, uint param, int[] va
 }
 
 if ($changed.Contains('Explorer')) {
-  Write-Host 'Restarting Explorer to apply taskbar, context menu, and theme settings'
+  Write-Host 'Restarting Explorer to apply taskbar, File Explorer, and theme settings'
   Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
   Start-Sleep -Seconds 2
   if (-not (Get-Process -Name explorer -ErrorAction SilentlyContinue)) {

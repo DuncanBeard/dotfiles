@@ -1,0 +1,107 @@
+{{ if eq .chezmoi.os "windows" -}}
+# Machine-wide Windows settings, checked on every apply. Checking needs no admin;
+# when something differs, the script runs itself again elevated (one UAC prompt)
+# with -Apply to change it. If that fails or the prompt is cancelled, it warns and
+# chezmoi apply carries on; the next apply tries again.
+param([switch]$Apply)
+$ErrorActionPreference = 'Stop'
+
+$policies = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows'
+$explorerPolicies = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer'
+
+$settings = @(
+  # Diagnostic data at the minimum, no feedback prompts, no Application Impact Telemetry
+  @{ Path = "$policies\DataCollection"; Name = 'AllowTelemetry'; Value = 0; Type = 'DWord' }
+  @{ Path = "$policies\DataCollection"; Name = 'DoNotShowFeedbackNotifications'; Value = 1; Type = 'DWord' }
+  @{ Path = "$policies\AppCompat"; Name = 'AITEnable'; Value = 0; Type = 'DWord' }
+  # Recall removed from the device, after a restart
+  @{ Path = "$policies\WindowsAI"; Name = 'AllowRecallEnablement'; Value = 0; Type = 'DWord'; Restart = $true }
+  # Apps can't sync with unpaired devices
+  @{ Path = "$policies\AppPrivacy"; Name = 'LetAppsSyncWithDevices'; Value = 2; Type = 'DWord' }
+  # No camera on the lock screen
+  @{ Path = "$policies\Personalization"; Name = 'NoLockScreenCamera'; Value = 1; Type = 'DWord' }
+  # Settings: no Home page, no online tips
+  @{ Path = $explorerPolicies; Name = 'SettingsPageVisibility'; Value = 'hide:home'; Type = 'String' }
+  @{ Path = $explorerPolicies; Name = 'AllowOnlineTips'; Value = 0; Type = 'DWord' }
+  # On-screen notice when the camera turns on
+  @{ Path = 'HKLM:\SOFTWARE\Microsoft\OEM\Device\Capture'; Name = 'NoPhysicalCameraLED'; Value = 1; Type = 'DWord' }
+)
+
+# Connected User Experiences and Telemetry
+$disabledServices = @('DiagTrack')
+
+$disabledTasks = @(
+  @{ Path = '\Microsoft\Windows\Application Experience\'; Name = 'Microsoft Compatibility Appraiser Exp' }
+)
+
+$pending = [System.Collections.Generic.List[object]]::new()
+foreach ($setting in $settings) {
+  $current = (Get-ItemProperty -Path $setting.Path -Name $setting.Name -ErrorAction SilentlyContinue).($setting.Name)
+  if ($null -eq $current -or "$current" -ne "$($setting.Value)") {
+    $pending.Add([pscustomobject]@{ Kind = 'Registry'; Target = $setting; Description = "Setting $($setting.Name) to $($setting.Value)" })
+  }
+}
+foreach ($name in $disabledServices) {
+  # Missing on some editions; nothing to disable then.
+  $service = Get-Service -Name $name -ErrorAction SilentlyContinue
+  if ($service -and "$($service.StartType)" -ne 'Disabled') {
+    $pending.Add([pscustomobject]@{ Kind = 'Service'; Target = $name; Description = "Disabling the $name service" })
+  }
+}
+foreach ($task in $disabledTasks) {
+  $scheduledTask = Get-ScheduledTask -TaskPath $task.Path -TaskName $task.Name -ErrorAction SilentlyContinue
+  if ($scheduledTask -and "$($scheduledTask.State)" -ne 'Disabled') {
+    $pending.Add([pscustomobject]@{ Kind = 'Task'; Target = $task; Description = "Disabling the $($task.Name) scheduled task" })
+  }
+}
+
+if ($pending.Count -eq 0) {
+  return
+}
+
+if (-not $Apply) {
+  foreach ($change in $pending) {
+    Write-Host "$($change.Description) (requires administrator)"
+  }
+  # Same PowerShell that chezmoi started; -Verb RunAs prompts only when not already elevated.
+  try {
+    $process = Start-Process -FilePath (Get-Process -Id $PID).Path -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList @(
+      '-NoLogo'
+      '-NoProfile'
+      '-File'
+      "`"$PSCommandPath`""
+      '-Apply'
+    )
+    $failure = if ($process.ExitCode -ne 0) { "the elevated run failed with exit code $($process.ExitCode)." }
+  } catch {
+    # Cancelling the UAC prompt lands here.
+    $failure = $_.Exception.Message
+  }
+  if ($failure) {
+    Write-Warning "Machine-wide Windows settings were not applied: $failure chezmoi apply carries on, and the next apply tries again."
+    return
+  }
+  if ($pending | Where-Object { $_.Kind -eq 'Registry' -and $_.Target.Restart }) {
+    Write-Host 'Restart Windows to finish removing Recall'
+  }
+  return
+}
+
+foreach ($change in $pending) {
+  switch ($change.Kind) {
+    'Registry' {
+      if (-not (Test-Path -Path $change.Target.Path)) {
+        New-Item -Path $change.Target.Path -Force | Out-Null
+      }
+      Set-ItemProperty -Path $change.Target.Path -Name $change.Target.Name -Value $change.Target.Value -Type $change.Target.Type
+    }
+    'Service' {
+      Set-Service -Name $change.Target -StartupType Disabled
+      Stop-Service -Name $change.Target -Force -ErrorAction SilentlyContinue
+    }
+    'Task' {
+      Disable-ScheduledTask -TaskPath $change.Target.Path -TaskName $change.Target.Name | Out-Null
+    }
+  }
+}
+{{ end -}}

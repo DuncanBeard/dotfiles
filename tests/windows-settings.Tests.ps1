@@ -46,6 +46,15 @@ namespace ChezmoiWindowsSettings {
   $mouse = 'HKCU:\Control Panel\Mouse'
   $desktopIcons = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel'
   $classicContextMenu = 'HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32'
+  $clsid = 'HKCU:\Software\Classes\CLSID'
+  $itemsViewAdapter = "$clsid\{2aa9162e-c906-4dd9-ad0b-3d24a8eef5a0}"
+  $xamlIslandViewAdapter = "$clsid\{6480100b-5a83-4d1e-9f69-8ae5a88e9a33}"
+  $missingFileExplorerDll = 'C:\Windows\System32\Windows.UI.FileExplorer.dll_'
+  $contentDelivery = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+  $privacy = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Privacy'
+  $notifications = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'
+  $desktop = 'HKCU:\Control Panel\Desktop'
+  $gpuPreferences = 'HKCU:\Software\Microsoft\DirectX\UserGpuPreferences'
   $expected = @{
     "$mouse|MouseSpeed" = '0'
     "$mouse|MouseThreshold1" = '0'
@@ -59,8 +68,40 @@ namespace ChezmoiWindowsSettings {
     "$advanced|MMTaskbarGlomLevel" = 2
     "$advanced|ShowTaskViewButton" = 0
     "$search|SearchboxTaskbarMode" = 0
+    "$advanced\TaskbarDeveloperSettings|TaskbarEndTask" = 1
+    "$advanced|TaskbarSd" = 1
     "$desktopIcons|{20D04FE0-3AEA-1069-A2D8-08002B30309D}" = 0
     "$classicContextMenu|(default)" = ''
+    "$itemsViewAdapter|(default)" = 'CLSID_ItemsViewAdapter'
+    "$itemsViewAdapter\InProcServer32|(default)" = $missingFileExplorerDll
+    "$itemsViewAdapter\InProcServer32|ThreadingModel" = 'Apartment'
+    "$xamlIslandViewAdapter|(default)" = 'File Explorer Xaml Island View Adapter'
+    "$xamlIslandViewAdapter\InProcServer32|(default)" = $missingFileExplorerDll
+    "$xamlIslandViewAdapter\InProcServer32|ThreadingModel" = 'Apartment'
+    "$clsid\{51668040-5e31-4023-bbe3-149163bd80f1}\InprocServer32|(default)" = ''
+    "$advanced|Hidden" = 1
+    "$advanced|HideFileExt" = 0
+    "$advanced|LaunchTo" = 1
+    "$clsid\{645FF040-5081-101B-9F08-00AA002F954E}|System.IsPinnedToNameSpaceTree" = 1
+    "$contentDelivery|SubscribedContent-310093Enabled" = 0
+    "$contentDelivery|SubscribedContent-338387Enabled" = 0
+    "$contentDelivery|SubscribedContent-338389Enabled" = 0
+    "$contentDelivery|SubscribedContent-338393Enabled" = 0
+    "$contentDelivery|SubscribedContent-353694Enabled" = 0
+    "$contentDelivery|SubscribedContent-353696Enabled" = 0
+    "$privacy|TailoredExperiencesWithDiagnosticDataEnabled" = 0
+    "$privacy|PersonalizedOffersEnabled" = 0
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement|ScoobeSystemSettingEnabled' = 0
+    "$notifications\Windows.SystemToast.Suggested|Enabled" = 0
+    "$notifications|NOC_GLOBAL_SETTING_ALLOW_TOASTS_ABOVE_LOCK" = 0
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications|LockScreenToastEnabled' = 0
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\SearchSettings|IsDeviceSearchHistoryEnabled' = 0
+    "$advanced|Start_TrackProgs" = 0
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications|GlobalUserDisabled' = 1
+    "$search|BackgroundAppGlobalToggle" = 0
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR|HistoricalCaptureEnabled' = 0
+    "$desktop|JPEGImportQuality" = 100
+    "$gpuPreferences|DirectXUserGlobalSettings" = 'SwapEffectUpgradeEnable=1;'
     "$personalize|AppsUseLightTheme" = 0
     "$personalize|SystemUsesLightTheme" = 0
     "$personalize|EnableTransparency" = 0
@@ -168,6 +209,28 @@ Describe 'Windows settings' {
     @($script:writes) | Should -Be @("$classicContextMenu|(default)")
     $script:registry["$classicContextMenu|(default)"] | Should -BeExactly ''
     $script:explorerStops | Should -Be 1
+  }
+
+  It 'turns on windowed game optimizations and keeps the other DirectX options' {
+    foreach ($key in $expected.Keys) { $script:registry[$key] = $expected[$key] }
+    $script:registry["$gpuPreferences|DirectXUserGlobalSettings"] = 'AutoHDREnable=1;SwapEffectUpgradeEnable=0;'
+
+    & $settingsScript
+
+    @($script:writes) | Should -Be @("$gpuPreferences|DirectXUserGlobalSettings")
+    $script:registry["$gpuPreferences|DirectXUserGlobalSettings"] | Should -BeExactly 'AutoHDREnable=1;SwapEffectUpgradeEnable=1;'
+    $script:explorerStops | Should -Be 0
+  }
+
+  It 'turns off suggestions without restarting Explorer' {
+    foreach ($key in $expected.Keys) { $script:registry[$key] = $expected[$key] }
+    $script:registry.Remove("$contentDelivery|SubscribedContent-338389Enabled")
+
+    & $settingsScript
+
+    @($script:writes) | Should -Be @("$contentDelivery|SubscribedContent-338389Enabled")
+    $script:registry["$contentDelivery|SubscribedContent-338389Enabled"] | Should -Be 0
+    $script:explorerStops | Should -Be 0
   }
 
   It 'arranges desktop icons by name without restarting Explorer when only that differs' {

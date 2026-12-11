@@ -99,16 +99,45 @@ runs after files are applied, and again whenever the script changes. It sets:
 - Snap Assist suggestions off; Alt+Tab shows open windows only (no Edge tabs).
 - Taskbar aligned left, small bar (`TaskbarSize`), small buttons
   (`IconSizePreference`), never combined on any display, Task View and search
-  hidden.
+  hidden; End task on right-click; the far corner shows the desktop.
 - This PC shown on the desktop; desktop icons auto arranged and sorted by name
   (applied to the live desktop view, since Explorer overwrites its registry state).
 - Dark mode for apps and Windows, transparency off.
 - Classic Explorer right-click menu instead of the Windows 11 menu with
   "Show more options" (an empty per-user `InprocServer32` override for
   `{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}`).
+- File Explorer with the Windows 10 ribbon: per-user overrides point the
+  Windows 11 view classes in `Windows.UI.FileExplorer.dll` at a missing file.
+  Hidden files and file extensions shown, opens to This PC, Recycle Bin in the
+  navigation pane.
+- No suggestions, tips, tailored experiences, personalised offers, "finish
+  setting up" prompts or suggested notifications; no notifications on the lock
+  screen; no device search history; Start doesn't track app launches.
+- Background apps off, Game DVR background recording off, optimizations for
+  windowed games on (only `SwapEffectUpgradeEnable` in
+  `DirectXUserGlobalSettings` changes), wallpaper JPEGs kept at full quality.
 
 Only values that differ are written. Explorer restarts only when a taskbar,
-context menu, or theme value changed.
+File Explorer, or theme value changed.
+
+[run_after_windows-admin-settings.ps1](./run_after_windows-admin-settings.ps1.tmpl)
+sets the machine-wide settings. It checks on every apply, without admin, and
+only when something differs runs itself again elevated (one UAC prompt). If
+that fails or the prompt is cancelled, it warns and the apply carries on; the
+next apply tries again. Something that keeps resetting one of these (such as
+Intune) would bring the prompt back on every apply. It sets:
+
+- Diagnostic data at the minimum (`AllowTelemetry` 0), the DiagTrack service
+  and the Microsoft Compatibility Appraiser Exp task disabled, no feedback
+  prompts or Application Impact Telemetry.
+- Recall removed (`AllowRecallEnablement` 0, after a restart).
+- Settings without its Home page or online tips, no lock screen camera, apps
+  can't sync with unpaired devices, an on-screen notice when the camera turns on.
+
+These apply on every Windows machine, Microsoft-managed ones included.
+
+The per-user and machine-wide settings came from WinToys, captured by diffing
+registry, service and scheduled task snapshots before and after changing it.
 
 Validate the bootstrap and profile templates without installing anything using Pester 5:
 
